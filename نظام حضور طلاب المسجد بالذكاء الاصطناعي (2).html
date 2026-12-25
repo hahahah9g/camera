@@ -1,0 +1,2749 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نظام حضور طلاب المسجد بالذكاء الاصطناعي</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif;
+      background-color: #f2f6f4;
+      color: #132a23;
+      margin: 0;
+      padding-bottom: 84px;
+      overflow-x: hidden;
+    }
+    .emerald-grad {
+      background: linear-gradient(135deg, #063d31 0%, #0b5d49 55%, #0f766e 100%);
+    }
+    .gold-badge {
+      background: linear-gradient(135deg, #d4a644 0%, #b58325 100%);
+    }
+    .islamic-pattern {
+      background-image: radial-gradient(rgba(212, 166, 68, 0.16) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .video-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      max-height: 62vh;
+      background: #071b16;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 18px 38px -12px rgba(6, 61, 49, 0.45);
+    }
+    @media (min-width: 768px) {
+      .video-stage {
+        aspect-ratio: 16 / 10;
+        max-height: 64vh;
+      }
+    }
+    .video-stage video,
+    .video-stage canvas.overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+      transition: transform 0.2s ease-out;
+    }
+    .mirror { transform: scaleX(-1); }
+    @keyframes popIn {
+      0% { transform: scale(0.4); opacity: 0; }
+      65% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.9); opacity: 0.85; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    .pop-in { animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .pulse-ring::after {
+      content: '';
+      position: absolute;
+      inset: -10px;
+      border-radius: 9999px;
+      border: 4px solid currentColor;
+      animation: pulseRing 1.1s ease-out infinite;
+    }
+    .tab-view { display: none; }
+    .tab-view.active { display: block; animation: fadeUp 0.2s ease-out; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .nav-btn.active {
+      color: #0b5d49;
+      background-color: #e6f4ef;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="range"] {
+      accent-color: #0f766e;
+    }
+    .check-draw {
+      stroke-dasharray: 60;
+      stroke-dashoffset: 60;
+      animation: drawCheck 0.4s 0.12s ease-out forwards;
+    }
+    @keyframes drawCheck {
+      to { stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header class="emerald-grad islamic-pattern text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl gold-badge flex items-center justify-center shadow shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c-2.5 2-4 3.5-4 6v2H6l-2 2v8h16v-8l-2-2h-2V9c0-2.5-1.5-4-4-6z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 21v-4a2 2 0 114 0v4" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold leading-tight truncate">حضور المسجد الذكي</h1>
+          <p id="headerSubtitle" class="text-[11px] sm:text-xs text-emerald-100 truncate">التعرف على الوجوه بالذكاء الاصطناعي</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="courseDayBadge" class="text-[11px] font-bold bg-white/15 border border-white/25 px-2.5 py-1 rounded-full whitespace-nowrap">
+          اليوم 1 / 30
+        </span>
+        <button id="muteBtn" type="button" title="كتم / تشغيل الصوت"
+          class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+          <svg id="muteIconOn" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+          </svg>
+          <svg id="muteIconOff" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-3 sm:pt-4 space-y-4">
+
+    <!-- AI Model Status Bar -->
+    <div id="modelBanner" class="bg-white border border-emerald-200 rounded-2xl p-3 flex items-center justify-between gap-3 shadow-sm">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="modelDot" class="w-3 h-3 rounded-full bg-amber-400 shrink-0 animate-pulse"></div>
+        <div class="min-w-0">
+          <div id="modelStatusText" class="text-xs sm:text-sm font-bold text-emerald-950 truncate">جارٍ تجهيز محرك الذكاء الاصطناعي...</div>
+          <div id="modelSubText" class="text-[11px] text-slate-500 truncate">يتم تحميل نماذج كشف الوجوه والتعرف عليها لأول مرة</div>
+        </div>
+      </div>
+      <button id="retryModelsBtn" type="button" class="hidden text-xs font-bold bg-emerald-700 text-white px-3 py-1.5 rounded-lg shrink-0">
+        إعادة المحاولة
+      </button>
+    </div>
+
+    <!-- TAB 1: LIVE AI CAMERA SCANNER -->
+    <section id="tab-scanner" class="tab-view active space-y-3">
+
+      <!-- Quick Today Stats -->
+      <div class="grid grid-cols-3 gap-2">
+        <div class="bg-white rounded-2xl p-2.5 border border-emerald-100 shadow-sm text-center">
+          <div class="text-[11px] text-slate-500 font-medium">حاضرون اليوم</div>
+          <div id="statPresentToday" class="text-xl font-extrabold text-emerald-700">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-2.5 border border-slate-100 shadow-sm text-center">
+          <div class="text-[11px] text-slate-500 font-medium">إجمالي الطلاب</div>
+          <div id="statTotalStudents" class="text-xl font-extrabold text-slate-800">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-2.5 border border-amber-100 shadow-sm text-center">
+          <div class="text-[11px] text-slate-500 font-medium">غير معروفين</div>
+          <div id="statUnknownCount" class="text-xl font-extrabold text-amber-600">0</div>
+        </div>
+      </div>
+
+      <!-- Camera Viewport -->
+      <div class="video-stage" id="scannerStage">
+        <video id="scannerVideo" autoplay playsinline muted></video>
+        <canvas id="scannerCanvas" class="overlay-canvas"></canvas>
+
+        <!-- Idle overlay before camera starts -->
+        <div id="cameraIdleOverlay" class="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-gradient-to-b from-emerald-950/95 via-[#07261f]/95 to-emerald-950/95 text-white z-10">
+          <div class="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-3">
+            <svg class="w-9 h-9 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <h2 class="text-lg font-extrabold mb-1">كاميرا الحضور الذكية</h2>
+          <p class="text-xs sm:text-sm text-emerald-100/90 max-w-xs mb-4 leading-relaxed">
+            ضع الهاتف عند باب المسجد أو اجعل الطالب يقف أمام الكاميرا. سيتعرف الذكاء الاصطناعي على وجهه فوراً ويسجل حضوره.
+          </p>
+          <button id="startScannerBtn" type="button"
+            class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-emerald-950 font-extrabold px-6 py-3 rounded-2xl shadow-lg transition flex items-center gap-2 text-sm sm:text-base">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            تشغيل الكاميرا والذكاء الاصطناعي
+          </button>
+          <p id="cameraErrorMsg" class="hidden mt-3 text-xs text-rose-200 bg-rose-900/50 border border-rose-400/40 rounded-xl px-3 py-2 max-w-xs"></p>
+        </div>
+
+        <!-- Top Live Status Pill -->
+        <div id="liveBadgeBar" class="hidden absolute top-3 inset-x-3 flex items-center justify-between gap-2 z-10 pointer-events-none">
+          <div class="flex items-center gap-1.5 bg-black/55 backdrop-blur-md text-white px-3 py-1 rounded-full text-xs font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="liveModeLabel">وضع الباب (دقيق وبعيد)</span>
+          </div>
+          <div id="fpsPill" class="bg-black/55 backdrop-blur-md text-emerald-200 px-2.5 py-1 rounded-full text-[11px] font-bold">
+            جاهز
+          </div>
+        </div>
+
+        <!-- CENTER SUCCESS / ALREADY-RECORDED / UNKNOWN OVERLAY -->
+        <div id="centerFeedbackOverlay" class="hidden absolute inset-0 z-20 flex items-center justify-center p-4 pointer-events-none">
+          <div id="centerFeedbackCard" class="pop-in rounded-3xl px-7 py-6 text-center shadow-2xl border-2 max-w-xs w-full backdrop-blur-md">
+            <div id="centerIconWrap" class="relative w-24 h-24 rounded-full mx-auto mb-3 flex items-center justify-center"></div>
+            <div id="centerTitle" class="text-xl font-black mb-1"></div>
+            <div id="centerName" class="text-lg font-extrabold"></div>
+            <div id="centerSub" class="text-xs font-medium mt-1 opacity-90"></div>
+          </div>
+        </div>
+
+        <!-- Bottom subtle unknown toast inside camera -->
+        <div id="unknownCamToast" class="hidden absolute bottom-3 inset-x-3 z-20 pointer-events-none">
+          <div class="bg-amber-500/95 text-amber-950 font-bold text-xs px-3 py-2 rounded-xl shadow-lg flex items-center justify-center gap-2">
+            <span>⚠️</span>
+            <span>وجه غير معروف — تم حفظ صورته في قسم المراجعة</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Camera Controls Bar -->
+      <div class="bg-white rounded-2xl p-3 border border-emerald-100 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="toggleCameraBtn" type="button" class="hidden flex-1 min-w-[120px] bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs py-2.5 px-3 rounded-xl border border-rose-200 transition">
+            إيقاف الكاميرا
+          </button>
+          <button id="switchFacingBtn" type="button" class="flex-1 min-w-[110px] bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs py-2.5 px-3 rounded-xl border border-emerald-200 transition">
+            تبديل الكاميرا (أمامي/خلفي)
+          </button>
+          <button id="toggleMirrorBtn" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 px-3 rounded-xl transition">
+            عكس الصورة
+          </button>
+        </div>
+
+        <!-- Mode Selector: Door (Far) vs Close-up (Fast) -->
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-mode="door" class="mode-btn bg-emerald-700 text-white font-bold text-xs py-2.5 px-2 rounded-xl transition shadow-sm">
+            🚪 وضع الباب (بعيد ودقيق)
+          </button>
+          <button type="button" data-mode="fast" class="mode-btn bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-2 rounded-xl transition">
+            ⚡ وضع قريب (سريع جداً)
+          </button>
+        </div>
+
+        <!-- Sliders: Digital Zoom & AI Sensitivity -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <label class="block">
+            <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-1">
+              <span>تقريب الكاميرا (للمسافات البعيدة)</span>
+              <span id="zoomVal" class="text-emerald-700">1.0x</span>
+            </div>
+            <input id="zoomSlider" type="range" min="1" max="2.8" step="0.1" value="1" class="w-full" />
+          </label>
+          <label class="block">
+            <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-1">
+              <span>دقة المطابقة (أقل = أدق وأشد)</span>
+              <span id="thresholdVal" class="text-emerald-700">0.52</span>
+            </div>
+            <input id="thresholdSlider" type="range" min="0.38" max="0.65" step="0.01" value="0.52" class="w-full" />
+          </label>
+        </div>
+
+        <!-- Pro AI Toggles -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer bg-emerald-50/60 px-2.5 py-2 rounded-xl border border-emerald-100">
+            <input id="hatToleranceToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-700 rounded shrink-0" />
+            <span>تعرّف ذكي مع القبعة / الإضاءة (بدون خلط الطلاب)</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer bg-emerald-50/60 px-2.5 py-2 rounded-xl border border-emerald-100">
+            <input id="autoLearnToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-700 rounded shrink-0" />
+            <span>تعلّم تلقائي للبصمة (يتحسن مع كل دخول)</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200">
+            <input id="autoLightToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-700 rounded shrink-0" />
+            <span>تحسين الإضاءة التلقائي للباب المظلم</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200">
+            <input id="autoUnknownToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-700 rounded shrink-0" />
+            <span>حفظ الوجوه غير المعروفة للمراجعة</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <label class="flex items-center gap-2 text-[11px] font-bold text-slate-600 cursor-pointer">
+            <input id="hdCamToggle" type="checkbox" class="w-3.5 h-3.5 accent-emerald-700 rounded" />
+            دقة كاميرا HD (لمسافات أبعد — قد تبطئ الجوال الضعيف)
+          </label>
+          <button id="testFeedbackBtn" type="button" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+            🔊 تجربة الصوت والإشارة
+          </button>
+        </div>
+      </div>
+
+      <!-- Recent Scans Today -->
+      <div class="bg-white rounded-2xl p-3.5 border border-emerald-100 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-extrabold text-emerald-950">آخر المسجلين اليوم</h3>
+          <span id="todayDateLabel" class="text-[11px] font-bold text-slate-500"></span>
+        </div>
+        <div id="recentScansList" class="space-y-2 max-h-56 overflow-y-auto">
+          <p class="text-xs text-slate-400 text-center py-4">لم يتم تسجيل حضور أي طالب بعد اليوم.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: STUDENTS ENROLLMENT (3 PHOTOS) -->
+    <section id="tab-students" class="tab-view space-y-4">
+
+      <!-- Add / Enroll Student Card -->
+      <div class="bg-white rounded-2xl p-4 border border-emerald-100 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-emerald-950">تسجيل طالب جديد (3 صور من زوايا مختلفة)</h2>
+            <p class="text-xs text-slate-500">التقط 3 صور: أمامي، يمين قليل، يسار قليل ليتعرف عليه الذكاء الاصطناعي حتى من بعيد.</p>
+          </div>
+          <button id="cancelEditBtn" type="button" class="hidden text-xs font-bold text-rose-600 bg-rose-50 px-3 py-1.5 rounded-lg">
+            إلغاء التعديل
+          </button>
+        </div>
+
+        <input id="studentNameInput" type="text" placeholder="اكتب اسم الطالب الثلاثي أو الثنائي..."
+          class="w-full rounded-xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 px-3.5 py-2.5 text-sm font-bold outline-none" />
+
+        <!-- Unified Smart Camera Launch Button -->
+        <button id="startSmartEnrollBtn" type="button"
+          class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-extrabold text-sm py-3 px-4 rounded-2xl shadow-md transition flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          فتح الكاميرا الذكية (تصوير تلقائي للوجه من 3 جهات)
+        </button>
+
+        <div id="enrollCameraWrap" class="hidden space-y-2.5">
+          <div class="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] max-w-sm mx-auto shadow-lg border-2 border-emerald-500/40">
+            <video id="enrollVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            <div id="enrollGuideLabel" class="absolute top-2.5 inset-x-2.5 bg-emerald-950/85 backdrop-blur-sm text-white text-xs font-extrabold py-2 px-3 rounded-full text-center border border-emerald-400/40 shadow">
+              1/3: انظر مباشرة إلى الكاميرا
+            </div>
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div id="enrollOvalGuide" class="w-40 h-52 rounded-[50%] border-[3px] border-dashed border-emerald-300/90 transition-all duration-200 flex items-center justify-center">
+                <span id="enrollArrowHint" class="text-4xl drop-shadow-lg opacity-90"></span>
+              </div>
+            </div>
+            <!-- Auto-capture progress bar -->
+            <div class="absolute bottom-2.5 inset-x-4 space-y-1 pointer-events-none">
+              <div id="enrollPoseFeedback" class="text-[11px] font-bold text-center text-white bg-black/55 rounded-full py-0.5 px-2 w-fit mx-auto">
+                جارٍ البحث عن الوجه...
+              </div>
+              <div class="w-full h-2 bg-white/25 rounded-full overflow-hidden">
+                <div id="enrollHoldBar" class="h-full bg-emerald-400 rounded-full transition-all duration-150" style="width: 0%"></div>
+              </div>
+            </div>
+            <!-- Flash effect on capture -->
+            <div id="enrollFlash" class="hidden absolute inset-0 bg-white/85 pointer-events-none"></div>
+          </div>
+
+          <div class="flex items-center justify-center gap-2 flex-wrap">
+            <button id="captureEnrollShotBtn" type="button"
+              class="bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold text-xs px-4 py-2 rounded-xl shadow">
+              📸 التقاط يدوي الآن
+            </button>
+            <button id="enrollSwitchCamBtn" type="button"
+              class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-3 py-2 rounded-xl">
+              تبديل الكاميرا
+            </button>
+            <button id="closeEnrollCamBtn" type="button"
+              class="bg-rose-50 text-rose-700 font-bold text-xs px-3 py-2 rounded-xl">
+              إغلاق
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Angle Photo Preview Slots (Auto-filled by the single smart camera) -->
+        <div class="grid grid-cols-3 gap-2">
+          <div id="slot0" class="rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/40 p-2 text-center space-y-1">
+            <div class="text-[11px] font-extrabold text-emerald-900">1. أمامي</div>
+            <div id="slotImg0" class="w-full aspect-square rounded-xl bg-white border border-emerald-100 flex items-center justify-center overflow-hidden text-slate-300 text-2xl">
+              👤
+            </div>
+            <div id="slotStatus0" class="text-[10px] font-bold text-slate-400">بانتظار الكاميرا</div>
+            <label class="block text-[10px] font-bold bg-white border border-slate-200 text-slate-600 py-1 rounded-lg cursor-pointer hover:bg-slate-50">
+              أو رفع صورة
+              <input type="file" accept="image/*" class="hidden upload-enroll-shot" data-shot="0" />
+            </label>
+          </div>
+
+          <div id="slot1" class="rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/40 p-2 text-center space-y-1">
+            <div class="text-[11px] font-extrabold text-emerald-900">2. يمين</div>
+            <div id="slotImg1" class="w-full aspect-square rounded-xl bg-white border border-emerald-100 flex items-center justify-center overflow-hidden text-slate-300 text-2xl">
+              ↪️
+            </div>
+            <div id="slotStatus1" class="text-[10px] font-bold text-slate-400">بانتظار الكاميرا</div>
+            <label class="block text-[10px] font-bold bg-white border border-slate-200 text-slate-600 py-1 rounded-lg cursor-pointer hover:bg-slate-50">
+              أو رفع صورة
+              <input type="file" accept="image/*" class="hidden upload-enroll-shot" data-shot="1" />
+            </label>
+          </div>
+
+          <div id="slot2" class="rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/40 p-2 text-center space-y-1">
+            <div class="text-[11px] font-extrabold text-emerald-900">3. يسار</div>
+            <div id="slotImg2" class="w-full aspect-square rounded-xl bg-white border border-emerald-100 flex items-center justify-center overflow-hidden text-slate-300 text-2xl">
+              ↩️
+            </div>
+            <div id="slotStatus2" class="text-[10px] font-bold text-slate-400">بانتظار الكاميرا</div>
+            <label class="block text-[10px] font-bold bg-white border border-slate-200 text-slate-600 py-1 rounded-lg cursor-pointer hover:bg-slate-50">
+              أو رفع صورة
+              <input type="file" accept="image/*" class="hidden upload-enroll-shot" data-shot="2" />
+            </label>
+          </div>
+        </div>
+
+        <button id="saveStudentBtn" type="button"
+          class="w-full bg-emerald-800 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-extrabold text-sm py-3 rounded-xl shadow transition">
+          💾 حفظ الطالب وبصمة وجهه في النظام
+        </button>
+      </div>
+
+      <!-- Enrolled Students List -->
+      <div class="bg-white rounded-2xl p-4 border border-emerald-100 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-emerald-950">الطلاب المسجلون (<span id="studentsListCount">0</span>)</h3>
+          <input id="studentSearchInput" type="search" placeholder="بحث بالاسم..."
+            class="text-xs rounded-xl border border-slate-200 px-3 py-1.5 outline-none focus:border-emerald-600 w-40" />
+        </div>
+        <div id="studentsList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <p class="text-xs text-slate-400 text-center py-6 col-span-full">لا يوجد طلاب مسجلون بعد. أضف أول طالب بالأعلى.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: UNKNOWN / NEW FACES REVIEW -->
+    <section id="tab-unknown" class="tab-view space-y-3">
+      <div class="bg-white rounded-2xl p-4 border border-amber-200 shadow-sm">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">أشخاص غير معروفين / جدد</h2>
+            <p class="text-xs text-slate-500">كل وجه جديد لا يتعرف عليه الذكاء الاصطناعي يُحفظ هنا لتراجعه وتسجله أو تحذفه.</p>
+          </div>
+          <button id="clearUnknownBtn" type="button" class="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 rounded-xl shrink-0">
+            مسح الكل
+          </button>
+        </div>
+        <div id="unknownList" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <p class="text-xs text-slate-400 text-center py-8 col-span-full">لا توجد وجوه غير معروفة حالياً. جميع من مرّوا مسجلون أو لم يتم الرصد بعد.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: COURSE DURATION & ATTENDANCE LOG -->
+    <section id="tab-course" class="tab-view space-y-4">
+
+      <!-- Course Settings Card -->
+      <div class="bg-white rounded-2xl p-4 border border-emerald-100 shadow-sm space-y-3">
+        <h2 class="text-base font-extrabold text-emerald-950">إعدادات أيام الدورة</h2>
+
+        <div class="flex flex-wrap gap-2">
+          <button type="button" data-days="20" class="preset-days text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl">20 يوم</button>
+          <button type="button" data-days="30" class="preset-days text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl">30 يوم (شهر)</button>
+          <button type="button" data-days="40" class="preset-days text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl">40 يوم</button>
+          <button type="button" data-days="60" class="preset-days text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl">60 يوم (شهرين)</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label class="block">
+            <span class="text-xs font-bold text-slate-600 block mb-1">اسم الدورة</span>
+            <input id="courseNameInput" type="text" value="دورة القرآن الصيفية"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold outline-none focus:border-emerald-600" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-bold text-slate-600 block mb-1">عدد أيام الدورة</span>
+            <input id="courseDaysInput" type="number" min="1" max="365" value="30"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold outline-none focus:border-emerald-600" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-bold text-slate-600 block mb-1">تاريخ بدء الدورة</span>
+            <input id="courseStartInput" type="date"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold outline-none focus:border-emerald-600" />
+          </label>
+        </div>
+
+        <button id="saveCourseBtn" type="button"
+          class="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl transition">
+          حفظ إعدادات الدورة
+        </button>
+
+        <!-- Progress -->
+        <div class="pt-2 border-t border-slate-100 space-y-1.5">
+          <div class="flex justify-between text-xs font-bold">
+            <span id="courseProgressLabel" class="text-emerald-900">اليوم 1 من 30</span>
+            <span id="courseRemainingLabel" class="text-slate-500">متبقي 29 يوم</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="courseProgressBar" class="h-full emerald-grad rounded-full transition-all" style="width: 3%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attendance Table -->
+      <div class="bg-white rounded-2xl p-4 border border-emerald-100 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-extrabold text-emerald-950">سجل الحضور الكامل</h3>
+            <p class="text-[11px] text-slate-500">يمكنك النقر على أي يوم لتعديل حالة الحضور يدوياً.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="logDateSelect" type="date" class="text-xs font-bold rounded-xl border border-slate-200 px-2.5 py-1.5" />
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-right text-xs">
+            <thead class="bg-emerald-50 text-emerald-950">
+              <tr>
+                <th class="p-2.5 font-extrabold whitespace-nowrap">الطالب</th>
+                <th class="p-2.5 font-extrabold text-center whitespace-nowrap">حالة اليوم المختار</th>
+                <th class="p-2.5 font-extrabold text-center whitespace-nowrap">الوقت</th>
+                <th class="p-2.5 font-extrabold text-center whitespace-nowrap">أيام الحضور</th>
+                <th class="p-2.5 font-extrabold text-center whitespace-nowrap">النسبة</th>
+              </tr>
+            </thead>
+            <tbody id="attendanceTableBody" class="divide-y divide-slate-100">
+              <tr><td colspan="5" class="p-6 text-center text-slate-400">لا توجد بيانات بعد.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Export / Backup -->
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+          <button id="exportCsvBtn" type="button" class="text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-xl">
+            📊 تصدير سجل الحضور (CSV / Excel)
+          </button>
+          <button id="exportJsonBtn" type="button" class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-2 rounded-xl">
+            💾 نسخ احتياطي كامل (JSON)
+          </button>
+          <label class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-2 rounded-xl cursor-pointer">
+            📂 استعادة نسخة احتياطية
+            <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: TELEGRAM BOT -->
+    <section id="tab-telegram" class="tab-view space-y-4">
+
+      <div class="bg-white rounded-2xl p-4 border border-sky-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-sky-500 text-white flex items-center justify-center shrink-0 shadow">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.12.02-1.96 1.25-5.54 3.69-.52.36-1 .53-1.42.52-.47-.01-1.37-.26-2.03-.48-.82-.27-1.47-.42-1.42-.88.03-.24.35-.49.96-.75 3.78-1.65 6.31-2.73 7.58-3.26 3.61-1.5 4.36-1.76 4.85-1.77.11 0 .35.03.5.15.13.1.17.24.18.33.01.06.02.21 0 .37z"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">ربط بوت تلجرام لأولياء الأمور</h2>
+              <p class="text-[11px] text-slate-500">يُرسل الحضور تلقائياً للمجموعة ولكل ولي أمر سجل ابنه عبر <code>/start</code></p>
+            </div>
+          </div>
+          <span id="tgStatusBadge" class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full whitespace-nowrap">
+            غير متصل
+          </span>
+        </div>
+
+        <div class="space-y-2.5">
+          <label class="block">
+            <span class="text-xs font-bold text-slate-700 block mb-1">توكن البوت (من @BotFather) — يُحفظ محلياً في جوالك فقط</span>
+            <input id="tgTokenInput" type="password" placeholder="123456789:AAH..."
+              class="w-full rounded-xl border border-slate-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-100 px-3 py-2 text-xs font-bold outline-none dir-ltr" style="direction:ltr;text-align:left;" />
+          </label>
+
+          <label class="block">
+            <span class="text-xs font-bold text-slate-700 block mb-1">معرّف مجموعة أولياء الأمور (Group Chat ID)</span>
+            <div class="flex gap-2">
+              <input id="tgGroupIdInput" type="text" placeholder="-1001234567890"
+                class="flex-1 rounded-xl border border-slate-200 focus:border-sky-500 px-3 py-2 text-xs font-bold outline-none" style="direction:ltr;text-align:left;" />
+              <button id="tgDetectGroupBtn" type="button"
+                class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-extrabold text-[11px] px-3 rounded-xl whitespace-nowrap">
+                🔍 جلب تلقائي
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1">أضف البوت إلى المجموعة، أرسل فيها أي رسالة (مثل "هلا") ثم اضغط "جلب تلقائي".</p>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer bg-sky-50/60 px-2.5 py-2 rounded-xl border border-sky-100">
+            <input id="tgEnabledToggle" type="checkbox" class="w-4 h-4 accent-sky-600 rounded shrink-0" />
+            <span>تفعيل إرسال إشعارات الحضور تلقائياً</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer bg-sky-50/60 px-2.5 py-2 rounded-xl border border-sky-100">
+            <input id="tgPollingToggle" type="checkbox" checked class="w-4 h-4 accent-sky-600 rounded shrink-0" />
+            <span>تشغيل ردود /start للأهل (استماع مستمر)</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button id="tgSaveBtn" type="button" class="flex-1 min-w-[130px] bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs py-2.5 px-4 rounded-xl shadow">
+            💾 حفظ وتشغيل البوت
+          </button>
+          <button id="tgTestGroupBtn" type="button" class="flex-1 min-w-[130px] bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold text-xs py-2.5 px-4 rounded-xl">
+            ✉️ رسالة تجريبية للمجموعة
+          </button>
+          <button id="tgShowTokenBtn" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 px-3 rounded-xl">
+            👁️
+          </button>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 text-[11px] text-slate-600 space-y-1">
+          <div class="font-extrabold text-slate-800">معاينة شكل الرسالة المرسلة عند حضور طالب:</div>
+          <pre class="whitespace-pre-wrap font-sans text-xs text-emerald-950 bg-white border border-emerald-100 rounded-xl p-2.5 leading-relaxed">تسجيل حضور جديد...🆕
+اسم الطالب: أحمد محمد
+الوقت: اليوم: 2026/12/25 الساعة: 06:20
+ترتيب الحضور: الأول (1)</pre>
+        </div>
+      </div>
+
+      <!-- Parent Subscriptions Card -->
+      <div class="bg-white rounded-2xl p-4 border border-emerald-100 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-extrabold text-emerald-950">أولياء الأمور المشتركون عبر البوت (<span id="tgSubCount">0</span>)</h3>
+            <p class="text-[11px] text-slate-500">كل ولي أمر يكتب <code>/start</code> في البوت يظهر له زر اختيار ابنه، ويُحفظ هنا.</p>
+          </div>
+        </div>
+        <div id="tgSubsList" class="space-y-2 max-h-60 overflow-y-auto">
+          <p class="text-xs text-slate-400 text-center py-4">لم يشترك أي ولي أمر بعد. أرسل رابط البوت للأهل ليضغطوا /start.</p>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Unknown Assign Modal -->
+  <div id="assignModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 space-y-3 shadow-2xl">
+      <h3 class="text-base font-extrabold text-emerald-950">التعامل مع الوجه غير المعروف</h3>
+      <img id="assignModalImg" src="" alt="وجه غير معروف" class="w-28 h-28 rounded-2xl object-cover mx-auto border-2 border-amber-200" />
+      <p id="assignModalTime" class="text-[11px] text-center text-slate-500"></p>
+
+      <div class="space-y-2">
+        <label class="block">
+          <span class="text-xs font-bold text-slate-700 block mb-1">تسجيل كطالب جديد باسم:</span>
+          <input id="assignNewNameInput" type="text" placeholder="اكتب اسم الطالب..."
+            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold outline-none focus:border-emerald-600" />
+        </label>
+        <button id="assignAsNewBtn" type="button"
+          class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold text-xs py-2.5 rounded-xl">
+          ➕ حفظ كطالب جديد وتسجيل حضوره اليوم
+        </button>
+      </div>
+
+      <div id="assignExistingWrap" class="space-y-2 pt-2 border-t border-slate-100">
+        <span class="text-xs font-bold text-slate-700 block">أو ربط الصورة بطالب مسجل مسبقاً (لزيادة دقة الذكاء الاصطناعي):</span>
+        <div class="flex gap-2">
+          <select id="assignExistingSelect" class="flex-1 rounded-xl border border-slate-200 px-2 py-2 text-xs font-bold"></select>
+          <button id="assignToExistingBtn" type="button" class="bg-amber-500 hover:bg-amber-400 text-amber-950 font-extrabold text-xs px-3 rounded-xl">
+            ربط
+          </button>
+        </div>
+      </div>
+
+      <button id="closeAssignModalBtn" type="button" class="w-full bg-slate-100 text-slate-700 font-bold text-xs py-2 rounded-xl">
+        إغلاق
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastWrap" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 space-y-2 pointer-events-none w-[92%] max-w-sm"></div>
+
+  <!-- Bottom Mobile Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-emerald-100 shadow-[0_-6px_24px_rgba(6,61,49,0.08)]">
+    <div class="max-w-5xl mx-auto grid grid-cols-5 gap-0.5 p-1.5">
+      <button type="button" data-tab="scanner" class="nav-btn active rounded-2xl py-2 flex flex-col items-center justify-center gap-0.5 transition">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px] font-extrabold">الكاميرا</span>
+      </button>
+
+      <button type="button" data-tab="students" class="nav-btn rounded-2xl py-2 flex flex-col items-center justify-center gap-0.5 text-slate-500 transition">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px] font-extrabold">الطلاب</span>
+      </button>
+
+      <button type="button" data-tab="unknown" class="nav-btn relative rounded-2xl py-2 flex flex-col items-center justify-center gap-0.5 text-slate-500 transition">
+        <span id="unknownNavBadge" class="hidden absolute top-1 left-4 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center">0</span>
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+        <span class="text-[11px] font-extrabold">المراجعة</span>
+      </button>
+
+      <button type="button" data-tab="telegram" class="nav-btn rounded-2xl py-2 flex flex-col items-center justify-center gap-0.5 text-slate-500 transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.12.02-1.96 1.25-5.54 3.69-.52.36-1 .53-1.42.52-.47-.01-1.37-.26-2.03-.48-.82-.27-1.47-.42-1.42-.88.03-.24.35-.49.96-.75 3.78-1.65 6.31-2.73 7.58-3.26 3.61-1.5 4.36-1.76 4.85-1.77.11 0 .35.03.5.15.13.1.17.24.18.33.01.06.02.21 0 .37z"/>
+        </svg>
+        <span class="text-[11px] font-extrabold">تلجرام</span>
+      </button>
+
+      <button type="button" data-tab="course" class="nav-btn rounded-2xl py-2 flex flex-col items-center justify-center gap-0.5 text-slate-500 transition">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span class="text-[11px] font-extrabold">الدورة</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/';
+      const STORAGE_KEY = 'mosque_ai_attendance_v1';
+
+      // Format YYYY-MM-DD in local time
+      function getTodayStr(dateObj) {
+        const d = dateObj || new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function getTimeStr() {
+        const d = new Date();
+        return d.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      // Default State
+      function defaultState() {
+        return {
+          students: [], // { id, name, thumb, descriptors: [number[]], createdAt }
+          attendance: {}, // { 'YYYY-MM-DD': { studentId: { time, source } } }
+          unknownFaces: [], // { id, img, descriptor: number[], date, time }
+          course: {
+            name: 'دورة القرآن الصيفية',
+            days: 30,
+            startDate: getTodayStr()
+          },
+          settings: {
+            mode: 'door', // 'door' (SSD MobileNetV1) or 'fast' (TinyFaceDetector)
+            threshold: 0.52,
+            zoom: 1.0,
+            muted: false,
+            mirror: true,
+            facingMode: 'user',
+            autoUnknown: true,
+            hatTolerance: true,
+            autoLearn: true,
+            autoLight: true,
+            hdCam: false
+          },
+          telegram: {
+            token: '',
+            groupChatId: '',
+            enabled: false,
+            polling: true,
+            lastUpdateId: 0,
+            parentSubs: {} // { studentId: [{ chatId, parentName }] }
+          }
+        };
+      }
+
+      let state = loadState();
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState();
+          const parsed = JSON.parse(raw);
+          return {
+            ...defaultState(),
+            ...parsed,
+            course: { ...defaultState().course, ...(parsed.course || {}) },
+            settings: { ...defaultState().settings, ...(parsed.settings || {}) },
+            telegram: { ...defaultState().telegram, ...(parsed.telegram || {}), parentSubs: (parsed.telegram && parsed.telegram.parentSubs) || {} }
+          };
+        } catch (e) {
+          return defaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          showToast('الذاكرة المحلية ممتلئة — يرجى حذف بعض صور المراجعة أو تصدير نسخة احتياطية.', 'warn');
+        }
+      }
+
+      // Runtime AI & Camera Vars
+      let modelsReady = false;
+      let modelsLoading = false;
+      let faceMatcher = null;
+      let scannerStream = null;
+      let scannerRunning = false;
+      let detectTimer = null;
+      let isDetectingFrame = false;
+      let wakeLockObj = null;
+
+      // Cooldown maps to prevent spam
+      const studentCooldown = new Map(); // studentId -> timestamp
+      let lastUnknownSavedAt = 0;
+      let unknownConsecutiveFrames = 0;
+      let pendingFeedbackTimeout = null;
+      let unknownToastTimeout = null;
+      let lastFeedbackShownAt = 0;
+
+      // Enrollment state
+      let enrollStream = null;
+      let enrollFacingMode = 'user';
+      let activeEnrollSlot = 0;
+      let enrollSlots = [null, null, null]; // { img, descriptor }
+      let editingStudentId = null;
+      let activeAssignUnknownId = null;
+
+      // Web Audio synthesizer for instant crisp feedback
+      let audioCtx = null;
+      function ensureAudio() {
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) audioCtx = new AC();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      function playSuccessChime() {
+        if (state.settings.muted) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const notes = [587.33, 880, 1174.66]; // D5 -> A5 -> D6 bright check sound
+        notes.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.085);
+          gain.gain.setValueAtTime(0.001, now + i * 0.085);
+          gain.gain.exponentialRampToValueAtTime(0.22, now + i * 0.085 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.085 + 0.28);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + i * 0.085);
+          osc.stop(now + i * 0.085 + 0.3);
+        });
+        if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+      }
+
+      function playAlreadyChime() {
+        if (state.settings.muted) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        [330, 293.66].forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.13);
+          gain.gain.setValueAtTime(0.001, now + i * 0.13);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.13 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.13 + 0.22);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + i * 0.13);
+          osc.stop(now + i * 0.13 + 0.24);
+        });
+        if (navigator.vibrate) navigator.vibrate(140);
+      }
+
+      // Toast helper
+      function showToast(msg, type = 'info') {
+        const wrap = document.getElementById('toastWrap');
+        const el = document.createElement('div');
+        const colors = {
+          info: 'bg-emerald-900 text-white border-emerald-700',
+          success: 'bg-emerald-600 text-white border-emerald-400',
+          warn: 'bg-amber-500 text-amber-950 border-amber-300',
+          error: 'bg-rose-600 text-white border-rose-400'
+        };
+        el.className = `pop-in text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl border text-center ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        wrap.appendChild(el);
+        setTimeout(() => { el.remove(); }, 3400);
+      }
+
+      // Load Face-API AI Models
+      async function loadModels() {
+        if (modelsReady || modelsLoading) return;
+        modelsLoading = true;
+        const dot = document.getElementById('modelDot');
+        const statusText = document.getElementById('modelStatusText');
+        const subText = document.getElementById('modelSubText');
+        const retryBtn = document.getElementById('retryModelsBtn');
+        retryBtn.classList.add('hidden');
+        dot.className = 'w-3 h-3 rounded-full bg-amber-400 shrink-0 animate-pulse';
+        statusText.textContent = 'جارٍ تحميل نماذج الذكاء الاصطناعي...';
+        subText.textContent = 'يرجى الانتظار بضع ثوانٍ (تُحفظ مؤقتاً في المتصفح)';
+
+        try {
+          if (typeof faceapi === 'undefined') {
+            throw new Error('لم يتم تحميل مكتبة الذكاء الاصطناعي من الشبكة.');
+          }
+          await Promise.all([
+            faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+            faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+            faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+            faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+          ]);
+          modelsReady = true;
+          modelsLoading = false;
+          rebuildFaceMatcher();
+          dot.className = 'w-3 h-3 rounded-full bg-emerald-500 shrink-0';
+          statusText.textContent = 'محرك الذكاء الاصطناعي جاهز ✅';
+          subText.textContent = 'يدعم التعرف من بعيد (SSD MobileNet) ومن قريب (TinyFace) بدقة عالية';
+        } catch (err) {
+          modelsLoading = false;
+          dot.className = 'w-3 h-3 rounded-full bg-rose-500 shrink-0';
+          statusText.textContent = 'تعذر تحميل نماذج الذكاء الاصطناعي';
+          subText.textContent = 'تأكد من اتصال الإنترنت ثم اضغط إعادة المحاولة.';
+          retryBtn.classList.remove('hidden');
+          console.error(err);
+        }
+      }
+
+      // Enterprise-grade multi-angle + centroid descriptor index
+      let studentIndex = []; // { id, name, vectors: Float32Array[], centroid: Float32Array }
+
+      function euclideanDist(a, b) {
+        let sum = 0;
+        for (let i = 0; i < a.length; i++) {
+          const d = a[i] - b[i];
+          sum += d * d;
+        }
+        return Math.sqrt(sum);
+      }
+
+      function computeCentroid(vectors) {
+        const len = vectors[0].length;
+        const mean = new Float32Array(len);
+        for (const v of vectors) {
+          for (let i = 0; i < len; i++) mean[i] += v[i];
+        }
+        for (let i = 0; i < len; i++) mean[i] /= vectors.length;
+        return mean;
+      }
+
+      function rebuildFaceMatcher() {
+        studentIndex = [];
+        for (const s of state.students) {
+          if (s.descriptors && s.descriptors.length > 0) {
+            const vectors = s.descriptors.map(arr => new Float32Array(arr));
+            studentIndex.push({
+              id: s.id,
+              name: s.name,
+              vectors,
+              centroid: computeCentroid(vectors)
+            });
+          }
+        }
+        faceMatcher = studentIndex.length > 0 ? true : null;
+      }
+
+      // Smart Dual-Zone Match: prevents student mix-ups while tolerating caps/hats/lighting!
+      function smartMatchDescriptor(queryVec) {
+        if (studentIndex.length === 0) return { id: 'unknown', distance: 1, margin: 0, tier: 'none' };
+
+        const scored = [];
+        for (const entry of studentIndex) {
+          let minAngleDist = Infinity;
+          for (const v of entry.vectors) {
+            const d = euclideanDist(queryVec, v);
+            if (d < minAngleDist) minAngleDist = d;
+          }
+          const centroidDist = euclideanDist(queryVec, entry.centroid);
+          // Weighted hybrid score: 65% best matching angle + 35% student centroid
+          const hybridDist = minAngleDist * 0.65 + centroidDist * 0.35;
+          scored.push({ id: entry.id, name: entry.name, dist: hybridDist, minAngleDist });
+        }
+
+        scored.sort((a, b) => a.dist - b.dist);
+        const best = scored[0];
+        const second = scored.length > 1 ? scored[1] : null;
+        const margin = second ? (second.dist - best.dist) : 0.25;
+        const thr = state.settings.threshold;
+
+        // Zone 1: Strong confident match
+        if (best.dist <= thr && (second === null || margin >= 0.035 || best.dist <= thr * 0.80)) {
+          return { id: best.id, distance: best.dist, margin, tier: best.dist <= thr * 0.82 ? 'high' : 'normal' };
+        }
+
+        // Zone 2: Cap/Hat/Shadow assisted match (ONLY if clearly separated from 2nd closest student!)
+        if (state.settings.hatTolerance && best.dist <= Math.min(0.62, thr + 0.09) && margin >= 0.075) {
+          return { id: best.id, distance: best.dist, margin, tier: 'hat' };
+        }
+
+        return { id: 'unknown', distance: best.dist, margin, tier: 'none' };
+      }
+
+      // Safely add a new learned appearance (e.g. student wearing a cap) without losing the original 3 angles
+      const lastLearnedAt = new Map();
+      function maybeAutoLearnDescriptor(student, vecArray, matchTier, dist) {
+        if (!state.settings.autoLearn) return;
+        const now = Date.now();
+        if (now - (lastLearnedAt.get(student.id) || 0) < 30 * 60 * 1000) return; // max once per 30 min per student
+        // Learn when match is very confident OR clearly separated hat match
+        if (matchTier === 'high' || (matchTier === 'hat' && dist < 0.57)) {
+          const coreCount = Math.min(3, student.descriptors.length);
+          const extras = student.descriptors.slice(coreCount);
+          // Only save if meaningfully different from existing shots (avoid redundant duplicates)
+          const q = new Float32Array(vecArray);
+          let closest = Infinity;
+          for (const ex of student.descriptors) {
+            const d = euclideanDist(q, new Float32Array(ex));
+            if (d < closest) closest = d;
+          }
+          if (closest >= 0.24 && closest <= 0.58) {
+            extras.push(vecArray);
+            const trimmedExtras = extras.slice(-3); // keep up to 3 learned extra looks (total max 6)
+            student.descriptors = [...student.descriptors.slice(0, coreCount), ...trimmedExtras];
+            lastLearnedAt.set(student.id, now);
+            saveState();
+            rebuildFaceMatcher();
+          }
+        }
+      }
+
+      // Compute cropped face thumbnail data URL
+      function cropFaceToDataUrl(sourceEl, box, outSize = 140) {
+        const c = document.createElement('canvas');
+        c.width = outSize;
+        c.height = outSize;
+        const ctx = c.getContext('2d');
+        const pad = Math.max(box.width, box.height) * 0.25;
+        const sw = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+        const sh = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
+        const sx = Math.max(0, box.x - pad);
+        const sy = Math.max(0, box.y - pad);
+        const sWidth = Math.min(sw - sx, box.width + pad * 2);
+        const sHeight = Math.min(sh - sy, box.height + pad * 2);
+        if (sWidth > 0 && sHeight > 0) {
+          ctx.drawImage(sourceEl, sx, sy, sWidth, sHeight, 0, 0, outSize, outSize);
+        }
+        return c.toDataURL('image/jpeg', 0.72);
+      }
+
+      // Request Wake Lock so phone stays awake at mosque door
+      async function requestWakeLock() {
+        try {
+          if ('wakeLock' in navigator) {
+            wakeLockObj = await navigator.wakeLock.request('screen');
+          }
+        } catch (e) {}
+      }
+
+      function releaseWakeLock() {
+        try {
+          if (wakeLockObj) {
+            wakeLockObj.release();
+            wakeLockObj = null;
+          }
+        } catch (e) {}
+      }
+
+      // Start Live Scanner Camera
+      async function startScanner() {
+        ensureAudio();
+        const errEl = document.getElementById('cameraErrorMsg');
+        errEl.classList.add('hidden');
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('متصفحك لا يدعم تشغيل الكاميرا مباشرة. افتح الموقع في متصفح Chrome عبر HTTPS.');
+          }
+          stopScanner();
+          const isHd = !!state.settings.hdCam;
+          const constraints = {
+            audio: false,
+            video: {
+              facingMode: state.settings.facingMode,
+              width: { ideal: isHd ? 1280 : 720 },
+              height: { ideal: isHd ? 720 : 540 },
+              frameRate: { ideal: isHd ? 24 : 20, max: 30 }
+            }
+          };
+          scannerStream = await navigator.mediaDevices.getUserMedia(constraints);
+          const video = document.getElementById('scannerVideo');
+          video.srcObject = scannerStream;
+          await video.play();
+          scannerRunning = true;
+
+          document.getElementById('cameraIdleOverlay').classList.add('hidden');
+          document.getElementById('liveBadgeBar').classList.remove('hidden');
+          document.getElementById('toggleCameraBtn').classList.remove('hidden');
+          applyCameraTransform();
+          requestWakeLock();
+
+          if (!modelsReady) loadModels();
+          startDetectionLoop();
+        } catch (err) {
+          errEl.textContent = err.message || 'تعذر فتح الكاميرا. تأكد من منح صلاحية الكاميرا في إعدادات Chrome.';
+          errEl.classList.remove('hidden');
+        }
+      }
+
+      function stopScanner() {
+        scannerRunning = false;
+        if (detectTimer) {
+          clearTimeout(detectTimer);
+          detectTimer = null;
+        }
+        if (scannerStream) {
+          scannerStream.getTracks().forEach(t => t.stop());
+          scannerStream = null;
+        }
+        const video = document.getElementById('scannerVideo');
+        if (video) video.srcObject = null;
+        const canvas = document.getElementById('scannerCanvas');
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        document.getElementById('cameraIdleOverlay').classList.remove('hidden');
+        document.getElementById('liveBadgeBar').classList.add('hidden');
+        document.getElementById('toggleCameraBtn').classList.add('hidden');
+        releaseWakeLock();
+      }
+
+      function applyCameraTransform() {
+        const video = document.getElementById('scannerVideo');
+        const canvas = document.getElementById('scannerCanvas');
+        const z = state.settings.zoom || 1;
+        const flip = (state.settings.mirror && state.settings.facingMode === 'user') ? -1 : 1;
+        const t = `scaleX(${flip * z}) scaleY(${z})`;
+        video.style.transform = t;
+        canvas.style.transform = t;
+        document.getElementById('zoomVal').textContent = z.toFixed(1) + 'x';
+        document.getElementById('liveModeLabel').textContent =
+          state.settings.mode === 'door' ? 'وضع الباب (بعيد ودقيق)' : 'وضع قريب (سريع جداً)';
+      }
+
+      // Reusable offscreen inference canvas (downscaled for butter-smooth mobile performance!)
+      const inferCanvas = document.createElement('canvas');
+      const inferCtx = inferCanvas.getContext('2d', { willReadFrequently: false });
+      const pendingVotes = new Map(); // studentId -> { count, lastTs } for anti-false-positive voting
+
+      function startDetectionLoop() {
+        if (!scannerRunning) return;
+        const video = document.getElementById('scannerVideo');
+        const overlay = document.getElementById('scannerCanvas');
+        const overlayCtx = overlay.getContext('2d');
+        const fpsPill = document.getElementById('fpsPill');
+
+        async function step() {
+          if (!scannerRunning) return;
+          if (!modelsReady || video.readyState < 2 || isDetectingFrame) {
+            detectTimer = setTimeout(step, 200);
+            return;
+          }
+
+          isDetectingFrame = true;
+          const t0 = performance.now();
+
+          try {
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            if (!vw || !vh) {
+              detectTimer = setTimeout(step, 200);
+              return;
+            }
+
+            // Resize overlay canvas ONLY when video dimensions change (prevents GPU thrashing/lag!)
+            if (overlay.width !== vw || overlay.height !== vh) {
+              overlay.width = vw;
+              overlay.height = vh;
+            }
+            overlayCtx.clearRect(0, 0, vw, vh);
+
+            // Compute crop box for digital zoom
+            const z = state.settings.zoom || 1;
+            const cw = Math.round(vw / z);
+            const ch = Math.round(vh / z);
+            const offsetX = Math.round((vw - cw) / 2);
+            const offsetY = Math.round((vh - ch) / 2);
+
+            // Downscale inference canvas (faster + cooler phone with equal or better accuracy!)
+            const targetMaxW = state.settings.mode === 'door' ? (state.settings.hdCam ? 640 : 512) : 416;
+            const iw = Math.min(cw, targetMaxW);
+            const ih = Math.max(1, Math.round(iw * (ch / cw)));
+            if (inferCanvas.width !== iw || inferCanvas.height !== ih) {
+              inferCanvas.width = iw;
+              inferCanvas.height = ih;
+            }
+
+            // Optional adaptive lighting boost for dim mosque doorways
+            inferCtx.filter = state.settings.autoLight ? 'contrast(1.12) brightness(1.10)' : 'none';
+            inferCtx.drawImage(video, offsetX, offsetY, cw, ch, 0, 0, iw, ih);
+            inferCtx.filter = 'none';
+
+            const scaleX = cw / iw;
+            const scaleY = ch / ih;
+
+            const options = state.settings.mode === 'door'
+              ? new faceapi.SsdMobilenetv1Options({ minConfidence: 0.34 })
+              : new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.38 });
+
+            const detections = await faceapi
+              .detectAllFaces(inferCanvas, options)
+              .withFaceLandmarks()
+              .withFaceDescriptors();
+
+            const dt = Math.round(performance.now() - t0);
+            fpsPill.textContent = detections.length > 0 ? `${detections.length} وجه • ${dt}ms` : `${dt}ms`;
+
+            let sawUnknownThisFrame = false;
+            const today = getTodayStr();
+            const nowMs = Date.now();
+            const flip = (state.settings.mirror && state.settings.facingMode === 'user');
+
+            for (const det of detections) {
+              const rawBox = det.detection.box;
+              const box = {
+                x: offsetX + rawBox.x * scaleX,
+                y: offsetY + rawBox.y * scaleY,
+                width: rawBox.width * scaleX,
+                height: rawBox.height * scaleY
+              };
+
+              const match = smartMatchDescriptor(det.descriptor);
+              const confPct = Math.max(1, Math.min(99, Math.round((1 - match.distance) * 100)));
+
+              if (match.id !== 'unknown') {
+                const student = state.students.find(s => s.id === match.id);
+                if (student) {
+                  // Temporal voting: instant for high-confidence match, 2 frames for hat/normal match
+                  let confirmed = (match.tier === 'high');
+                  if (!confirmed) {
+                    const prev = pendingVotes.get(student.id) || { count: 0, lastTs: 0 };
+                    const count = (nowMs - prev.lastTs < 1500) ? prev.count + 1 : 1;
+                    pendingVotes.set(student.id, { count, lastTs: nowMs });
+                    confirmed = count >= 2;
+                  }
+
+                  const alreadyRec = state.attendance[today] && state.attendance[today][student.id];
+                  const strokeColor = alreadyRec ? '#f59e0b' : (match.tier === 'hat' ? '#0ea5e9' : '#10b981');
+                  const tagTxt = alreadyRec
+                    ? 'مسجل مسبقاً'
+                    : (match.tier === 'hat' ? `حاضر (تطابق قبعة ${confPct}%)` : `حاضر ${confPct}% ✅`);
+
+                  drawFaceBox(overlayCtx, box, student.name, strokeColor, flip, vw, tagTxt);
+
+                  if (confirmed) {
+                    maybeAutoLearnDescriptor(student, Array.from(det.descriptor), match.tier, match.distance);
+                    const lastSeen = studentCooldown.get(student.id) || 0;
+                    if (nowMs - lastSeen > 4200) {
+                      studentCooldown.set(student.id, nowMs);
+                      if (!alreadyRec) {
+                        recordAttendance(student.id, 'ai');
+                        const sub = match.tier === 'hat'
+                          ? `تم تسجيل حضورك (تعرّف ذكي مع قبعة/إضاءة) • ${getTimeStr()}`
+                          : `تم تسجيل حضورك اليوم • ${getTimeStr()}`;
+                        showCenterFeedback('success', student.name, sub);
+                        playSuccessChime();
+                      } else {
+                        showCenterFeedback('already', student.name, `لقد تم تسجيل حضورك مسبقاً الساعة ${alreadyRec.time}`);
+                        playAlreadyChime();
+                      }
+                    }
+                  }
+                }
+              } else {
+                sawUnknownThisFrame = true;
+                drawFaceBox(overlayCtx, box, 'غير معروف', '#f59e0b', flip, vw, `ثقة: ${Math.round(det.detection.score * 100)}%`);
+
+                if (state.settings.autoUnknown && rawBox.width >= 38 && nowMs - lastUnknownSavedAt > 6500) {
+                  unknownConsecutiveFrames++;
+                  if (unknownConsecutiveFrames >= 3) {
+                    lastUnknownSavedAt = nowMs;
+                    unknownConsecutiveFrames = 0;
+                    const thumb = cropFaceToDataUrl(video, box, 140);
+                    saveUnknownFace(thumb, Array.from(det.descriptor));
+                    showUnknownCamToast();
+                  }
+                }
+              }
+            }
+
+            if (!sawUnknownThisFrame) unknownConsecutiveFrames = 0;
+            // Prune stale votes
+            for (const [sid, info] of pendingVotes.entries()) {
+              if (nowMs - info.lastTs > 2500) pendingVotes.delete(sid);
+            }
+          } catch (e) {
+            console.error(e);
+          } finally {
+            isDetectingFrame = false;
+            // Adaptive yield: give mobile UI breathing room based on frame processing time
+            const elapsed = Math.round(performance.now() - t0);
+            const restDelay = Math.max(120, Math.min(480, Math.round(elapsed * 0.65)));
+            detectTimer = setTimeout(step, restDelay);
+          }
+        }
+
+        step();
+      }
+
+      function drawFaceBox(ctx, box, label, color, isMirrored, videoW, subText) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(3, Math.round(videoW / 240));
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(box.x, box.y, box.width, box.height, 14);
+        } else {
+          ctx.rect(box.x, box.y, box.width, box.height);
+        }
+        ctx.stroke();
+
+        // Text label (un-flip if video is mirrored so Arabic reads normally)
+        const displayLabel = subText ? `${label} • ${subText}` : label;
+        ctx.font = 'bold 20px Tajawal, sans-serif';
+        const metrics = ctx.measureText(displayLabel);
+        const padX = 12;
+        const bw = metrics.width + padX * 2;
+        const bh = 32;
+        const bx = box.x + (box.width - bw) / 2;
+        const by = Math.max(6, box.y - bh - 6);
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 10);
+        else ctx.rect(bx, by, bw, bh);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (isMirrored) {
+          ctx.translate(bx + bw / 2, by + bh / 2);
+          ctx.scale(-1, 1);
+          ctx.fillText(displayLabel, 0, 1);
+        } else {
+          ctx.fillText(displayLabel, bx + bw / 2, by + bh / 2 + 1);
+        }
+        ctx.restore();
+      }
+
+      function showCenterFeedback(kind, name, sub) {
+        const now = Date.now();
+        if (now - lastFeedbackShownAt < 600) return;
+        lastFeedbackShownAt = now;
+
+        const overlay = document.getElementById('centerFeedbackOverlay');
+        const card = document.getElementById('centerFeedbackCard');
+        const iconWrap = document.getElementById('centerIconWrap');
+        const titleEl = document.getElementById('centerTitle');
+        const nameEl = document.getElementById('centerName');
+        const subEl = document.getElementById('centerSub');
+
+        if (kind === 'success') {
+          card.className = 'pop-in rounded-3xl px-7 py-6 text-center shadow-2xl border-2 max-w-xs w-full backdrop-blur-md bg-emerald-600/95 border-emerald-300 text-white';
+          iconWrap.className = 'relative w-24 h-24 rounded-full mx-auto mb-3 flex items-center justify-center bg-white text-emerald-600 pulse-ring shadow-lg';
+          iconWrap.innerHTML = `<svg class="w-14 h-14" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path class="check-draw" d="M12 27l10 10 19-21"/></svg>`;
+          titleEl.textContent = 'تم تسجيل حضورك ✅';
+        } else {
+          card.className = 'pop-in rounded-3xl px-7 py-6 text-center shadow-2xl border-2 max-w-xs w-full backdrop-blur-md bg-amber-500/95 border-amber-200 text-amber-950';
+          iconWrap.className = 'relative w-24 h-24 rounded-full mx-auto mb-3 flex items-center justify-center bg-white text-amber-600 shadow-lg';
+          iconWrap.innerHTML = `<svg class="w-12 h-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
+          titleEl.textContent = 'لقد تم تسجيل حضورك!';
+        }
+
+        nameEl.textContent = name;
+        subEl.textContent = sub;
+        overlay.classList.remove('hidden');
+
+        if (pendingFeedbackTimeout) clearTimeout(pendingFeedbackTimeout);
+        pendingFeedbackTimeout = setTimeout(() => {
+          overlay.classList.add('hidden');
+        }, 2600);
+      }
+
+      function showUnknownCamToast() {
+        const el = document.getElementById('unknownCamToast');
+        el.classList.remove('hidden');
+        if (unknownToastTimeout) clearTimeout(unknownToastTimeout);
+        unknownToastTimeout = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      function recordAttendance(studentId, source = 'ai', targetDate) {
+        const dStr = targetDate || getTodayStr();
+        if (!state.attendance[dStr]) state.attendance[dStr] = {};
+        if (!state.attendance[dStr][studentId]) {
+          const orderNum = Object.keys(state.attendance[dStr]).length + 1;
+          const timeNow = getTimeStr();
+          state.attendance[dStr][studentId] = {
+            time: timeNow,
+            source,
+            order: orderNum
+          };
+          saveState();
+          renderAllStats();
+
+          // Notify Telegram group + subscribed parents when recorded today
+          if (source === 'ai' && dStr === getTodayStr()) {
+            const student = state.students.find(st => st.id === studentId);
+            if (student) {
+              notifyTelegramAttendance(student, dStr, orderNum);
+            }
+          }
+        }
+      }
+
+      function saveUnknownFace(imgDataUrl, descriptorArr) {
+        state.unknownFaces.unshift({
+          id: 'unk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          img: imgDataUrl,
+          descriptor: descriptorArr,
+          date: getTodayStr(),
+          time: getTimeStr()
+        });
+        if (state.unknownFaces.length > 40) {
+          state.unknownFaces = state.unknownFaces.slice(0, 40);
+        }
+        saveState();
+        renderAllStats();
+        renderUnknownList();
+      }
+
+      // ================= SMART SINGLE-CAMERA ENROLLMENT (AUTO FRONT -> RIGHT -> LEFT) =================
+      const anglePrompts = [
+        '1/3: انظر مباشرة إلى الكاميرا (أمامي)',
+        '2/3: أدر وجهك قليلاً إلى الجانب الأيمن',
+        '3/3: أدر وجهك قليلاً إلى الجانب الأيسر'
+      ];
+      let enrollLoopTimer = null;
+      let enrollLoopBusy = false;
+      let enrollPoseHold = 0;
+      const ENROLL_HOLD_REQUIRED = 3; // consecutive matched frames before auto-snap
+      let capturedSideDirection = null; // tracks which side was captured first so step 3 enforces the opposite side
+
+      function playShutterBeep() {
+        if (state.settings.muted) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(740, now);
+        osc.frequency.exponentialRampToValueAtTime(1080, now + 0.08);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.2, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+        if (navigator.vibrate) navigator.vibrate(55);
+      }
+
+      function triggerEnrollFlash() {
+        const fl = document.getElementById('enrollFlash');
+        fl.classList.remove('hidden');
+        setTimeout(() => fl.classList.add('hidden'), 140);
+      }
+
+      function estimateYawRatio(landmarks) {
+        const pts = landmarks.positions;
+        const leftJaw = pts[0];
+        const rightJaw = pts[16];
+        const noseTip = pts[30];
+        const width = Math.max(1, rightJaw.x - leftJaw.x);
+        return (noseTip.x - leftJaw.x) / width; // ~0.50 front, <0.40 one side, >0.60 other side
+      }
+
+      function updateEnrollGuideUI(slotIndex) {
+        const guideLabel = document.getElementById('enrollGuideLabel');
+        const arrowHint = document.getElementById('enrollArrowHint');
+        const oval = document.getElementById('enrollOvalGuide');
+        guideLabel.textContent = anglePrompts[slotIndex] || 'اكتمل التصوير!';
+        if (slotIndex === 0) {
+          arrowHint.textContent = '';
+          oval.className = 'w-40 h-52 rounded-[50%] border-[3px] border-dashed border-emerald-300/90 transition-all duration-200 flex items-center justify-center';
+        } else if (slotIndex === 1) {
+          arrowHint.textContent = '➡️';
+          oval.className = 'w-40 h-52 rounded-[50%] border-[3px] border-dashed border-amber-300/90 transition-all duration-200 flex items-center justify-center';
+        } else {
+          arrowHint.textContent = '⬅️';
+          oval.className = 'w-40 h-52 rounded-[50%] border-[3px] border-dashed border-sky-300/90 transition-all duration-200 flex items-center justify-center';
+        }
+      }
+
+      async function openEnrollCamera(slotIndex = 0) {
+        // Always start from first empty slot if any, otherwise slotIndex
+        const firstEmpty = enrollSlots.findIndex(s => !s);
+        activeEnrollSlot = firstEmpty !== -1 ? firstEmpty : slotIndex;
+        enrollPoseHold = 0;
+        capturedSideDirection = null;
+        document.getElementById('enrollHoldBar').style.width = '0%';
+        updateEnrollGuideUI(activeEnrollSlot);
+        document.getElementById('enrollCameraWrap').classList.remove('hidden');
+        document.getElementById('startSmartEnrollBtn').classList.add('hidden');
+        if (!modelsReady) loadModels();
+        ensureAudio();
+        try {
+          if (enrollStream) {
+            enrollStream.getTracks().forEach(t => t.stop());
+          }
+          enrollStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: enrollFacingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
+          const v = document.getElementById('enrollVideo');
+          v.srcObject = enrollStream;
+          v.style.transform = enrollFacingMode === 'user' ? 'scaleX(-1)' : 'none';
+          await v.play();
+          startSmartEnrollLoop();
+        } catch (err) {
+          showToast('تعذر فتح كاميرا التسجيل. تأكد من الصلاحية أو ارفع صور الطالب.', 'error');
+          closeEnrollCamera();
+        }
+      }
+
+      function closeEnrollCamera() {
+        if (enrollLoopTimer) {
+          clearTimeout(enrollLoopTimer);
+          enrollLoopTimer = null;
+        }
+        enrollLoopBusy = false;
+        enrollPoseHold = 0;
+        if (enrollStream) {
+          enrollStream.getTracks().forEach(t => t.stop());
+          enrollStream = null;
+        }
+        document.getElementById('enrollCameraWrap').classList.add('hidden');
+        document.getElementById('startSmartEnrollBtn').classList.remove('hidden');
+      }
+
+      function startSmartEnrollLoop() {
+        if (enrollLoopTimer) clearTimeout(enrollLoopTimer);
+        const video = document.getElementById('enrollVideo');
+        const feedbackEl = document.getElementById('enrollPoseFeedback');
+        const holdBar = document.getElementById('enrollHoldBar');
+        const oval = document.getElementById('enrollOvalGuide');
+
+        async function tick() {
+          if (!enrollStream) return;
+          if (!modelsReady || video.readyState < 2 || enrollLoopBusy) {
+            enrollLoopTimer = setTimeout(tick, 220);
+            return;
+          }
+
+          enrollLoopBusy = true;
+          try {
+            // Fast landmark-only pass while guiding pose (keeps phone cool & silky smooth!)
+            const det = await faceapi
+              .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.40 }))
+              .withFaceLandmarks();
+
+            if (!det) {
+              enrollPoseHold = 0;
+              holdBar.style.width = '0%';
+              feedbackEl.textContent = 'ضع وجه الطالب داخل الإطار';
+              oval.classList.remove('border-emerald-400', 'scale-105');
+            } else {
+              const yaw = estimateYawRatio(det.landmarks);
+              let poseOk = false;
+              let detectedSide = null;
+
+              if (activeEnrollSlot === 0) {
+                // Step 1: Front facing
+                poseOk = yaw >= 0.40 && yaw <= 0.60;
+                feedbackEl.textContent = poseOk ? 'ممتاز! اثبت للالتقاط التلقائي...' : 'انظر مباشرة إلى الكاميرا (أمامي)';
+              } else if (activeEnrollSlot === 1) {
+                // Step 2: First side turn (either left or right works naturally!)
+                if (yaw < 0.37) { poseOk = true; detectedSide = 'low'; }
+                else if (yaw > 0.63) { poseOk = true; detectedSide = 'high'; }
+                feedbackEl.textContent = poseOk ? 'زاوية ممتازة! اثبت للالتقاط التلقائي...' : 'أدر وجهك قليلاً إلى أحد الجانبين ↪️';
+              } else if (activeEnrollSlot === 2) {
+                // Step 3: Opposite side turn
+                if (capturedSideDirection === 'low') {
+                  poseOk = yaw > 0.60;
+                } else if (capturedSideDirection === 'high') {
+                  poseOk = yaw < 0.40;
+                } else {
+                  poseOk = yaw < 0.38 || yaw > 0.62;
+                }
+                feedbackEl.textContent = poseOk ? 'زاوية ممتازة! اثبت للالتقاط الأخير...' : 'الآن أدر وجهك للجانب الآخر ↩️';
+              }
+
+              if (poseOk) {
+                enrollPoseHold++;
+                holdBar.style.width = Math.min(100, Math.round((enrollPoseHold / ENROLL_HOLD_REQUIRED) * 100)) + '%';
+                oval.classList.add('border-emerald-400', 'scale-105');
+
+                if (enrollPoseHold >= ENROLL_HOLD_REQUIRED) {
+                  // Auto-capture this angle: compute full 128-d face descriptor ONCE on the snapped frame!
+                  feedbackEl.textContent = 'جارٍ تثبيت بصمة الوجه...';
+                  const fullDet = await faceapi
+                    .detectSingleFace(video, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 }))
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+                  if (!fullDet) {
+                    enrollPoseHold = 0;
+                    holdBar.style.width = '0%';
+                    enrollLoopBusy = false;
+                    enrollLoopTimer = setTimeout(tick, 220);
+                    return;
+                  }
+                  if (activeEnrollSlot === 1 && detectedSide) {
+                    capturedSideDirection = detectedSide;
+                  }
+                  const thumb = cropFaceToDataUrl(video, fullDet.detection.box, 140);
+                  enrollSlots[activeEnrollSlot] = {
+                    img: thumb,
+                    descriptor: Array.from(fullDet.descriptor)
+                  };
+                  triggerEnrollFlash();
+                  playShutterBeep();
+                  renderEnrollSlots();
+                  enrollPoseHold = 0;
+                  holdBar.style.width = '0%';
+                  oval.classList.remove('border-emerald-400', 'scale-105');
+
+                  const nextEmpty = enrollSlots.findIndex(s => !s);
+                  if (nextEmpty !== -1) {
+                    activeEnrollSlot = nextEmpty;
+                    updateEnrollGuideUI(activeEnrollSlot);
+                    showToast(`تم التقاط الصورة (${enrollSlots.filter(Boolean).length}/3) تلقائياً! انتقل للزاوية التالية`, 'success');
+                    enrollLoopBusy = false;
+                    enrollLoopTimer = setTimeout(tick, 950); // brief pause so student moves head
+                    return;
+                  } else {
+                    // All 3 angles captured!
+                    showToast('اكتملت جميع الصور الثلاث (أمامي + جانبين) ✅ اضغط حفظ الطالب', 'success');
+                    closeEnrollCamera();
+                    const saveBtn = document.getElementById('saveStudentBtn');
+                    saveBtn.classList.add('ring-4', 'ring-emerald-300');
+                    setTimeout(() => saveBtn.classList.remove('ring-4', 'ring-emerald-300'), 2500);
+                    return;
+                  }
+                }
+              } else {
+                enrollPoseHold = Math.max(0, enrollPoseHold - 1);
+                holdBar.style.width = Math.min(100, Math.round((enrollPoseHold / ENROLL_HOLD_REQUIRED) * 100)) + '%';
+                oval.classList.remove('border-emerald-400', 'scale-105');
+              }
+            }
+          } catch (e) {
+            console.error(e);
+          } finally {
+            enrollLoopBusy = false;
+            if (enrollStream) {
+              enrollLoopTimer = setTimeout(tick, 220);
+            }
+          }
+        }
+        tick();
+      }
+
+      async function extractDescriptorFromSource(el, slotIndex) {
+        if (!modelsReady) {
+          showToast('انتظر لحظة حتى يجهز محرك الذكاء الاصطناعي...', 'warn');
+          return;
+        }
+        const statusEl = document.getElementById(`slotStatus${slotIndex}`);
+        statusEl.textContent = 'جارٍ التحليل...';
+        statusEl.className = 'text-[10px] font-bold text-amber-600';
+
+        try {
+          const det = await faceapi
+            .detectSingleFace(el, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+
+          if (!det) {
+            statusEl.textContent = 'لم يُعثر على وجه!';
+            statusEl.className = 'text-[10px] font-bold text-rose-600';
+            showToast('لم يُرصد وجه واضح في هذه الصورة. حاول إضاءة أفضل.', 'error');
+            return;
+          }
+
+          const thumb = cropFaceToDataUrl(el, det.detection.box, 140);
+          enrollSlots[slotIndex] = {
+            img: thumb,
+            descriptor: Array.from(det.descriptor)
+          };
+          triggerEnrollFlash();
+          playShutterBeep();
+          renderEnrollSlots();
+          showToast(`تم حفظ زاوية الوجه (${slotIndex + 1}) بنجاح ✅`, 'success');
+
+          // Advance automatically to next empty slot
+          const nextEmpty = enrollSlots.findIndex(s => !s);
+          if (nextEmpty !== -1 && enrollStream) {
+            activeEnrollSlot = nextEmpty;
+            updateEnrollGuideUI(activeEnrollSlot);
+          } else if (nextEmpty === -1 && enrollStream) {
+            closeEnrollCamera();
+            showToast('اكتملت جميع الصور الثلاث! اضغط حفظ الطالب', 'success');
+          }
+        } catch (err) {
+          statusEl.textContent = 'خطأ في التحليل';
+          statusEl.className = 'text-[10px] font-bold text-rose-600';
+        }
+      }
+
+      function renderEnrollSlots() {
+        for (let i = 0; i < 3; i++) {
+          const imgWrap = document.getElementById(`slotImg${i}`);
+          const statusEl = document.getElementById(`slotStatus${i}`);
+          const slotCard = document.getElementById(`slot${i}`);
+          if (enrollSlots[i]) {
+            imgWrap.innerHTML = `<img src="${enrollSlots[i].img}" alt="صورة ${i + 1}" class="w-full h-full object-cover" />`;
+            statusEl.textContent = 'تم الالتقاط ✅';
+            statusEl.className = 'text-[10px] font-bold text-emerald-700';
+            slotCard.classList.remove('border-emerald-200', 'border-dashed');
+            slotCard.classList.add('border-emerald-500');
+          } else {
+            imgWrap.innerHTML = i === 0 ? '👤' : (i === 1 ? '↪️' : '↩️');
+            statusEl.textContent = 'بانتظار الكاميرا';
+            statusEl.className = 'text-[10px] font-bold text-slate-400';
+            slotCard.classList.add('border-emerald-200', 'border-dashed');
+            slotCard.classList.remove('border-emerald-500');
+          }
+        }
+      }
+
+      function resetEnrollForm() {
+        editingStudentId = null;
+        document.getElementById('studentNameInput').value = '';
+        enrollSlots = [null, null, null];
+        renderEnrollSlots();
+        document.getElementById('cancelEditBtn').classList.add('hidden');
+        document.getElementById('saveStudentBtn').textContent = '💾 حفظ الطالب وبصمة وجهه في النظام';
+        closeEnrollCamera();
+      }
+
+      // ================= RENDER UI FUNCTIONS =================
+      function getCourseDayInfo() {
+        const start = new Date(state.course.startDate + 'T00:00:00');
+        const today = new Date(getTodayStr() + 'T00:00:00');
+        const diffDays = Math.floor((today - start) / 86400000) + 1;
+        const total = Math.max(1, parseInt(state.course.days, 10) || 30);
+        const clamped = Math.max(1, Math.min(total, diffDays));
+        const remaining = Math.max(0, total - Math.max(0, diffDays));
+        const pct = Math.max(0, Math.min(100, Math.round((Math.max(0, Math.min(total, diffDays)) / total) * 100)));
+        return { diffDays, total, clamped, remaining, pct };
+      }
+
+      function renderAllStats() {
+        const today = getTodayStr();
+        const todayMap = state.attendance[today] || {};
+        const presentTodayCount = state.students.filter(s => !!todayMap[s.id]).length;
+
+        document.getElementById('statPresentToday').textContent = presentTodayCount;
+        document.getElementById('statTotalStudents').textContent = state.students.length;
+        document.getElementById('statUnknownCount').textContent = state.unknownFaces.length;
+        document.getElementById('todayDateLabel').textContent = today;
+
+        const badge = document.getElementById('unknownNavBadge');
+        if (state.unknownFaces.length > 0) {
+          badge.textContent = state.unknownFaces.length;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+
+        const ci = getCourseDayInfo();
+        document.getElementById('courseDayBadge').textContent = `اليوم ${ci.diffDays < 1 ? 0 : ci.clamped} / ${ci.total}`;
+        document.getElementById('headerSubtitle').textContent = state.course.name || 'التعرف على الوجوه بالذكاء الاصطناعي';
+        document.getElementById('courseProgressLabel').textContent =
+          ci.diffDays < 1 ? `لم تبدأ الدورة بعد (مدة ${ci.total} يوم)` : `اليوم ${Math.min(ci.diffDays, ci.total)} من أصل ${ci.total} يوم`;
+        document.getElementById('courseRemainingLabel').textContent = `متبقي ${ci.remaining} يوم`;
+        document.getElementById('courseProgressBar').style.width = ci.pct + '%';
+
+        // Recent scans today
+        const listEl = document.getElementById('recentScansList');
+        const entries = Object.entries(todayMap)
+          .map(([sid, rec]) => ({ student: state.students.find(s => s.id === sid), rec }))
+          .filter(x => x.student)
+          .reverse();
+
+        if (entries.length === 0) {
+          listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">لم يتم تسجيل حضور أي طالب بعد اليوم.</p>';
+        } else {
+          listEl.innerHTML = entries.map(({ student, rec }) => `
+            <div class="flex items-center justify-between gap-3 bg-emerald-50/70 border border-emerald-100 rounded-xl p-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img src="${student.thumb || ''}" alt="" class="w-9 h-9 rounded-full object-cover border border-emerald-300 bg-white shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-emerald-950 truncate">${escapeHtml(student.name)}</div>
+                  <div class="text-[10px] text-emerald-700 font-bold">${rec.source === 'ai' ? 'رُصد بالكاميرا والذكاء الاصطناعي' : 'تسجيل يدوي'} • ${rec.time}</div>
+                </div>
+              </div>
+              <span class="text-lg shrink-0">✅</span>
+            </div>
+          `).join('');
+        }
+      }
+
+      function renderStudentsList() {
+        const q = (document.getElementById('studentSearchInput').value || '').trim().toLowerCase();
+        const filtered = state.students.filter(s => s.name.toLowerCase().includes(q));
+        document.getElementById('studentsListCount').textContent = state.students.length;
+        const container = document.getElementById('studentsList');
+
+        if (filtered.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400 text-center py-6 col-span-full">لا يوجد طلاب مطابقون للبحث.</p>';
+          return;
+        }
+
+        const todayMap = state.attendance[getTodayStr()] || {};
+        container.innerHTML = filtered.map(s => {
+          const isPresent = !!todayMap[s.id];
+          const shotCount = (s.descriptors || []).length;
+          return `
+            <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img src="${s.thumb || ''}" alt="" class="w-12 h-12 rounded-xl object-cover border border-emerald-200 bg-white shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(s.name)}</div>
+                  <div class="text-[11px] font-bold text-slate-500">عدد الزوايا: ${shotCount} صورة</div>
+                  <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${isPresent ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+                    ${isPresent ? 'حاضر اليوم ✅' : 'لم يحضر بعد'}
+                  </span>
+                </div>
+              </div>
+              <div class="flex flex-col gap-1 shrink-0">
+                <label class="text-[10px] font-bold bg-sky-50 hover:bg-sky-100 text-sky-800 px-2 py-1 rounded-lg text-center cursor-pointer">+ صورة
+                  <input type="file" accept="image/*" class="hidden" data-add-photo="${s.id}" />
+                </label>
+                <button type="button" data-mark-student="${s.id}" class="text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-2 py-1 rounded-lg">${isPresent ? 'إلغاء' : 'تحضير'}</button>
+                <button type="button" data-del-student="${s.id}" class="text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 px-2 py-1 rounded-lg">حذف</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        container.querySelectorAll('[data-del-student]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sid = btn.getAttribute('data-del-student');
+            state.students = state.students.filter(x => x.id !== sid);
+            saveState();
+            rebuildFaceMatcher();
+            renderStudentsList();
+            renderAllStats();
+            renderAttendanceTable();
+            showToast('تم حذف الطالب.', 'info');
+          });
+        });
+
+        container.querySelectorAll('[data-add-photo]').forEach(input => {
+          input.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const sid = input.getAttribute('data-add-photo');
+            const student = state.students.find(x => x.id === sid);
+            if (!student || !modelsReady) {
+              showToast('انتظر حتى يجهز محرك الذكاء الاصطناعي.', 'warn');
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const img = new Image();
+              img.onload = async () => {
+                const det = await faceapi
+                  .detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 }))
+                  .withFaceLandmarks()
+                  .withFaceDescriptor();
+                if (!det) {
+                  showToast('لم يُرصد وجه واضح في الصورة.', 'error');
+                  return;
+                }
+                student.descriptors.push(Array.from(det.descriptor));
+                if (student.descriptors.length > 6) {
+                  student.descriptors = [...student.descriptors.slice(0, 3), ...student.descriptors.slice(-3)];
+                }
+                saveState();
+                rebuildFaceMatcher();
+                renderStudentsList();
+                showToast(`تمت إضافة صورة إضافية لـ "${student.name}" لتقوية التعرف (مثل القبعة) ✅`, 'success');
+              };
+              img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+            input.value = '';
+          });
+        });
+
+        container.querySelectorAll('[data-mark-student]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sid = btn.getAttribute('data-mark-student');
+            const today = getTodayStr();
+            if (!state.attendance[today]) state.attendance[today] = {};
+            if (state.attendance[today][sid]) {
+              delete state.attendance[today][sid];
+            } else {
+              state.attendance[today][sid] = { time: getTimeStr(), source: 'manual' };
+            }
+            saveState();
+            renderStudentsList();
+            renderAllStats();
+            renderAttendanceTable();
+          });
+        });
+      }
+
+      function renderUnknownList() {
+        const container = document.getElementById('unknownList');
+        if (state.unknownFaces.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400 text-center py-8 col-span-full">لا توجد وجوه غير معروفة حالياً.</p>';
+          return;
+        }
+
+        container.innerHTML = state.unknownFaces.map(u => `
+          <div class="bg-amber-50/60 border border-amber-200 rounded-2xl p-2 space-y-2">
+            <img src="${u.img}" alt="وجه غير معروف" class="w-full aspect-square rounded-xl object-cover border border-amber-200 bg-white" />
+            <div class="text-center">
+              <div class="text-[11px] font-bold text-slate-700">${u.time}</div>
+              <div class="text-[10px] text-slate-500">${u.date}</div>
+            </div>
+            <div class="flex gap-1">
+              <button type="button" data-assign-unk="${u.id}" class="flex-1 text-[10px] font-extrabold bg-emerald-700 text-white py-1.5 rounded-lg">
+                تسجيل
+              </button>
+              <button type="button" data-del-unk="${u.id}" class="text-[10px] font-bold bg-rose-100 text-rose-700 px-2 py-1.5 rounded-lg">
+                حذف
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        container.querySelectorAll('[data-del-unk]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-del-unk');
+            state.unknownFaces = state.unknownFaces.filter(x => x.id !== id);
+            saveState();
+            renderUnknownList();
+            renderAllStats();
+          });
+        });
+
+        container.querySelectorAll('[data-assign-unk]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-assign-unk');
+            openAssignModal(id);
+          });
+        });
+      }
+
+      function openAssignModal(unkId) {
+        const u = state.unknownFaces.find(x => x.id === unkId);
+        if (!u) return;
+        activeAssignUnknownId = unkId;
+        document.getElementById('assignModalImg').src = u.img;
+        document.getElementById('assignModalTime').textContent = `رُصد بتاريخ ${u.date} الساعة ${u.time}`;
+        document.getElementById('assignNewNameInput').value = '';
+
+        const sel = document.getElementById('assignExistingSelect');
+        const wrap = document.getElementById('assignExistingWrap');
+        if (state.students.length > 0) {
+          wrap.classList.remove('hidden');
+          sel.innerHTML = state.students.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+        } else {
+          wrap.classList.add('hidden');
+        }
+        document.getElementById('assignModal').classList.remove('hidden');
+      }
+
+      function renderAttendanceTable() {
+        const selectedDate = document.getElementById('logDateSelect').value || getTodayStr();
+        const dayMap = state.attendance[selectedDate] || {};
+        const tbody = document.getElementById('attendanceTableBody');
+        const totalCourseDays = Math.max(1, parseInt(state.course.days, 10) || 30);
+
+        if (state.students.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400">لا يوجد طلاب مسجلون بعد.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = state.students.map(s => {
+          const rec = dayMap[s.id];
+          let attendedCount = 0;
+          for (const dKey of Object.keys(state.attendance)) {
+            if (state.attendance[dKey] && state.attendance[dKey][s.id]) attendedCount++;
+          }
+          const pct = Math.min(100, Math.round((attendedCount / totalCourseDays) * 100));
+
+          return `
+            <tr class="hover:bg-emerald-50/40">
+              <td class="p-2.5 font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(s.name)}</td>
+              <td class="p-2.5 text-center">
+                <button type="button" data-toggle-att="${s.id}"
+                  class="text-[11px] font-bold px-2.5 py-1 rounded-full ${rec ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-50 text-rose-700'}">
+                  ${rec ? 'حاضر ✅' : 'غائب'}
+                </button>
+              </td>
+              <td class="p-2.5 text-center text-[11px] text-slate-500 whitespace-nowrap">${rec ? rec.time : '-'}</td>
+              <td class="p-2.5 text-center font-bold text-emerald-900">${attendedCount} / ${totalCourseDays}</td>
+              <td class="p-2.5 text-center font-extrabold ${pct >= 75 ? 'text-emerald-700' : pct >= 40 ? 'text-amber-600' : 'text-rose-600'}">${pct}%</td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('[data-toggle-att]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sid = btn.getAttribute('data-toggle-att');
+            if (!state.attendance[selectedDate]) state.attendance[selectedDate] = {};
+            if (state.attendance[selectedDate][sid]) {
+              delete state.attendance[selectedDate][sid];
+            } else {
+              state.attendance[selectedDate][sid] = { time: getTimeStr(), source: 'manual' };
+            }
+            saveState();
+            renderAttendanceTable();
+            renderAllStats();
+            renderStudentsList();
+          });
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // ================= EVENT LISTENERS =================
+      // Tab Navigation
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.nav-btn').forEach(b => {
+            b.classList.remove('active');
+            b.classList.add('text-slate-500');
+          });
+          btn.classList.add('active');
+          btn.classList.remove('text-slate-500');
+          document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+          document.getElementById(`tab-${target}`).classList.add('active');
+
+          if (target === 'students') renderStudentsList();
+          if (target === 'unknown') renderUnknownList();
+          if (target === 'telegram') renderTgSubsList();
+          if (target === 'course') renderAttendanceTable();
+        });
+      });
+
+      // Header Mute
+      function syncMuteIcon() {
+        document.getElementById('muteIconOn').classList.toggle('hidden', state.settings.muted);
+        document.getElementById('muteIconOff').classList.toggle('hidden', !state.settings.muted);
+      }
+      document.getElementById('muteBtn').addEventListener('click', () => {
+        state.settings.muted = !state.settings.muted;
+        saveState();
+        syncMuteIcon();
+        showToast(state.settings.muted ? 'تم كتم الصوت' : 'تم تفعيل الصوت', 'info');
+      });
+
+      document.getElementById('retryModelsBtn').addEventListener('click', loadModels);
+      document.getElementById('startScannerBtn').addEventListener('click', startScanner);
+      document.getElementById('toggleCameraBtn').addEventListener('click', stopScanner);
+
+      document.getElementById('switchFacingBtn').addEventListener('click', () => {
+        state.settings.facingMode = state.settings.facingMode === 'user' ? 'environment' : 'user';
+        saveState();
+        if (scannerRunning) startScanner();
+        else showToast(`تم اختيار الكاميرا ${state.settings.facingMode === 'user' ? 'الأمامية' : 'الخلفية'}`);
+      });
+
+      document.getElementById('toggleMirrorBtn').addEventListener('click', () => {
+        state.settings.mirror = !state.settings.mirror;
+        saveState();
+        applyCameraTransform();
+      });
+
+      // Mode Toggle
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.settings.mode = btn.getAttribute('data-mode');
+          saveState();
+          syncModeButtons();
+          applyCameraTransform();
+        });
+      });
+      function syncModeButtons() {
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          const isActive = btn.getAttribute('data-mode') === state.settings.mode;
+          btn.className = isActive
+            ? 'mode-btn bg-emerald-700 text-white font-bold text-xs py-2.5 px-2 rounded-xl transition shadow-sm'
+            : 'mode-btn bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-2 rounded-xl transition';
+        });
+      }
+
+      // Sliders
+      document.getElementById('zoomSlider').addEventListener('input', (e) => {
+        state.settings.zoom = parseFloat(e.target.value);
+        saveState();
+        applyCameraTransform();
+      });
+      document.getElementById('thresholdSlider').addEventListener('input', (e) => {
+        state.settings.threshold = parseFloat(e.target.value);
+        document.getElementById('thresholdVal').textContent = state.settings.threshold.toFixed(2);
+        saveState();
+        rebuildFaceMatcher();
+      });
+
+      document.getElementById('autoUnknownToggle').addEventListener('change', (e) => {
+        state.settings.autoUnknown = e.target.checked;
+        saveState();
+      });
+      document.getElementById('hatToleranceToggle').addEventListener('change', (e) => {
+        state.settings.hatTolerance = e.target.checked;
+        saveState();
+      });
+      document.getElementById('autoLearnToggle').addEventListener('change', (e) => {
+        state.settings.autoLearn = e.target.checked;
+        saveState();
+      });
+      document.getElementById('autoLightToggle').addEventListener('change', (e) => {
+        state.settings.autoLight = e.target.checked;
+        saveState();
+      });
+      document.getElementById('hdCamToggle').addEventListener('change', (e) => {
+        state.settings.hdCam = e.target.checked;
+        saveState();
+        if (scannerRunning) startScanner();
+      });
+
+      document.getElementById('testFeedbackBtn').addEventListener('click', () => {
+        ensureAudio();
+        playSuccessChime();
+        showCenterFeedback('success', 'طالب تجريبي', 'هكذا ستظهر إشارة الحضور الخضراء والصوت عند التعرف');
+      });
+
+      // Enrollment Events
+      document.getElementById('startSmartEnrollBtn').addEventListener('click', () => openEnrollCamera(0));
+      document.getElementById('closeEnrollCamBtn').addEventListener('click', closeEnrollCamera);
+      document.getElementById('enrollSwitchCamBtn').addEventListener('click', () => {
+        enrollFacingMode = enrollFacingMode === 'user' ? 'environment' : 'user';
+        openEnrollCamera(activeEnrollSlot);
+      });
+      document.getElementById('captureEnrollShotBtn').addEventListener('click', async () => {
+        const v = document.getElementById('enrollVideo');
+        if (v.readyState < 2) return;
+        await extractDescriptorFromSource(v, activeEnrollSlot);
+      });
+
+      document.querySelectorAll('.upload-enroll-shot').forEach(input => {
+        input.addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const slotIdx = parseInt(input.getAttribute('data-shot'), 10);
+          const reader = new FileReader();
+          reader.onload = async (ev) => {
+            const img = new Image();
+            img.onload = async () => {
+              await extractDescriptorFromSource(img, slotIdx);
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+          input.value = '';
+        });
+      });
+
+      document.getElementById('saveStudentBtn').addEventListener('click', () => {
+        const name = document.getElementById('studentNameInput').value.trim();
+        const validShots = enrollSlots.filter(Boolean);
+        if (!name) {
+          showToast('يرجى كتابة اسم الطالب أولاً.', 'warn');
+          return;
+        }
+        if (validShots.length === 0) {
+          showToast('التقط أو ارفع صورة واحدة على الأقل (والأفضل 3 صور).', 'warn');
+          return;
+        }
+        const newStudent = {
+          id: 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name,
+          thumb: validShots[0].img,
+          descriptors: validShots.map(s => s.descriptor),
+          createdAt: getTodayStr()
+        };
+        state.students.unshift(newStudent);
+        saveState();
+        rebuildFaceMatcher();
+        resetEnrollForm();
+        renderStudentsList();
+        renderAllStats();
+        renderAttendanceTable();
+        showToast(`تم حفظ الطالب "${name}" بـ ${validShots.length} زوايا بنجاح ✅`, 'success');
+      });
+
+      document.getElementById('cancelEditBtn').addEventListener('click', resetEnrollForm);
+      document.getElementById('studentSearchInput').addEventListener('input', renderStudentsList);
+
+      // Unknown Queue Events
+      document.getElementById('clearUnknownBtn').addEventListener('click', () => {
+        state.unknownFaces = [];
+        saveState();
+        renderUnknownList();
+        renderAllStats();
+        showToast('تم مسح قائمة المراجعة.', 'info');
+      });
+
+      document.getElementById('closeAssignModalBtn').addEventListener('click', () => {
+        document.getElementById('assignModal').classList.add('hidden');
+      });
+
+      document.getElementById('assignAsNewBtn').addEventListener('click', () => {
+        const u = state.unknownFaces.find(x => x.id === activeAssignUnknownId);
+        const name = document.getElementById('assignNewNameInput').value.trim();
+        if (!u || !name) {
+          showToast('اكتب اسم الطالب أولاً.', 'warn');
+          return;
+        }
+        const newStudent = {
+          id: 'st_' + Date.now(),
+          name,
+          thumb: u.img,
+          descriptors: [u.descriptor],
+          createdAt: getTodayStr()
+        };
+        state.students.unshift(newStudent);
+        recordAttendance(newStudent.id, 'ai', u.date);
+        state.unknownFaces = state.unknownFaces.filter(x => x.id !== u.id);
+        saveState();
+        rebuildFaceMatcher();
+        document.getElementById('assignModal').classList.add('hidden');
+        renderUnknownList();
+        renderStudentsList();
+        renderAllStats();
+        renderAttendanceTable();
+        showToast(`تم تسجيل "${name}" وحضوره في النظام ✅`, 'success');
+      });
+
+      document.getElementById('assignToExistingBtn').addEventListener('click', () => {
+        const u = state.unknownFaces.find(x => x.id === activeAssignUnknownId);
+        const sid = document.getElementById('assignExistingSelect').value;
+        const student = state.students.find(s => s.id === sid);
+        if (!u || !student) return;
+        student.descriptors.push(u.descriptor);
+        recordAttendance(student.id, 'ai', u.date);
+        state.unknownFaces = state.unknownFaces.filter(x => x.id !== u.id);
+        saveState();
+        rebuildFaceMatcher();
+        document.getElementById('assignModal').classList.add('hidden');
+        renderUnknownList();
+        renderStudentsList();
+        renderAllStats();
+        renderAttendanceTable();
+        showToast(`تمت إضافة هذه الزاوية لبصمة وجه "${student.name}" ✅`, 'success');
+      });
+
+      // Course Settings Events
+      document.querySelectorAll('.preset-days').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('courseDaysInput').value = btn.getAttribute('data-days');
+        });
+      });
+
+      document.getElementById('saveCourseBtn').addEventListener('click', () => {
+        const name = document.getElementById('courseNameInput').value.trim() || 'دورة المسجد';
+        const days = Math.max(1, Math.min(365, parseInt(document.getElementById('courseDaysInput').value, 10) || 30));
+        const startDate = document.getElementById('courseStartInput').value || getTodayStr();
+        state.course = { name, days, startDate };
+        saveState();
+        renderAllStats();
+        renderAttendanceTable();
+        showToast(`تم حفظ إعدادات الدورة (${days} يوم) ✅`, 'success');
+      });
+
+      document.getElementById('logDateSelect').addEventListener('change', renderAttendanceTable);
+
+      // Export CSV
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const totalDays = Math.max(1, parseInt(state.course.days, 10) || 30);
+        const start = new Date(state.course.startDate + 'T00:00:00');
+        const dateCols = [];
+        for (let i = 0; i < totalDays; i++) {
+          const d = new Date(start);
+          d.setDate(start.getDate() + i);
+          dateCols.push(getTodayStr(d));
+        }
+        const header = ['اسم الطالب', 'إجمالي الحضور', 'النسبة %', ...dateCols];
+        const rows = state.students.map(s => {
+          let count = 0;
+          const cells = dateCols.map(dt => {
+            const present = !!(state.attendance[dt] && state.attendance[dt][s.id]);
+            if (present) count++;
+            return present ? 'حاضر' : 'غائب';
+          });
+          const pct = Math.round((count / totalDays) * 100);
+          return [s.name, count, pct + '%', ...cells];
+        });
+        const csv = '\uFEFF' + [header, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        downloadFile(csv, `حضور_${state.course.name.replace(/\s+/g, '_')}.csv`, 'text/csv;charset=utf-8;');
+      });
+
+      // Export JSON backup
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const json = JSON.stringify(state);
+        downloadFile(json, `نسخة_حضور_المسجد_${getTodayStr()}.json`, 'application/json');
+      });
+
+      // Import JSON backup
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed && Array.isArray(parsed.students)) {
+              state = { ...defaultState(), ...parsed };
+              saveState();
+              rebuildFaceMatcher();
+              syncInitialInputs();
+              renderAllStats();
+              renderStudentsList();
+              renderUnknownList();
+              renderAttendanceTable();
+              showToast('تمت استعادة النسخة الاحتياطية بنجاح ✅', 'success');
+            } else {
+              throw new Error('bad format');
+            }
+          } catch (err) {
+            showToast('ملف النسخة الاحتياطية غير صالح.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      function downloadFile(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+
+      // ================= TELEGRAM BOT ENGINE =================
+      let tgPollTimer = null;
+      let tgPollingBusy = false;
+
+      function formatArabicOrder(n) {
+        const ordinals = {
+          1: 'الأول (1)',
+          2: 'الثاني (2)',
+          3: 'الثالث (3)',
+          4: 'الرابع (4)',
+          5: 'الخامس (5)',
+          6: 'السادس (6)',
+          7: 'السابع (7)',
+          8: 'الثامن (8)',
+          9: 'التاسع (9)',
+          10: 'العاشر (10)'
+        };
+        return ordinals[n] || `الطالب رقم ${n}`;
+      }
+
+      function formatDateSlash(isoDate) {
+        return String(isoDate || getTodayStr()).replace(/-/g, '/');
+      }
+
+      function formatClockShort() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+
+      function buildAttendanceMessage(studentName, isoDate, orderNum) {
+        return `تسجيل حضور جديد...🆕\nاسم الطالب: ${studentName}\nالوقت: اليوم: ${formatDateSlash(isoDate)} الساعة: ${formatClockShort()}\nترتيب الحضور: ${formatArabicOrder(orderNum)}`;
+      }
+
+      async function tgApi(method, payload) {
+        const token = (state.telegram.token || '').trim();
+        if (!token) throw new Error('لم يتم إدخال توكن البوت.');
+        const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload || {})
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          throw new Error(data.description || 'خطأ من تلجرام');
+        }
+        return data.result;
+      }
+
+      function updateTgBadge(connected, label) {
+        const badge = document.getElementById('tgStatusBadge');
+        if (!badge) return;
+        badge.textContent = label || (connected ? 'متصل ويعمل ✅' : 'غير متصل');
+        badge.className = connected
+          ? 'text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full whitespace-nowrap'
+          : 'text-[10px] font-bold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full whitespace-nowrap';
+      }
+
+      async function notifyTelegramAttendance(student, isoDate, orderNum) {
+        if (!state.telegram.enabled || !state.telegram.token) return;
+        const msg = buildAttendanceMessage(student.name, isoDate, orderNum);
+
+        // 1. Send to Parents Group
+        if (state.telegram.groupChatId) {
+          try {
+            await tgApi('sendMessage', {
+              chat_id: state.telegram.groupChatId.trim(),
+              text: msg
+            });
+          } catch (e) {
+            console.warn('Telegram group send failed:', e);
+          }
+        }
+
+        // 2. Send private message to subscribed parents of this student
+        const subs = state.telegram.parentSubs[student.id] || [];
+        for (const sub of subs) {
+          try {
+            await tgApi('sendMessage', {
+              chat_id: sub.chatId,
+              text: `🔔 إشعار خاص لولي أمر الطالب\n\n${msg}`
+            });
+          } catch (e) {
+            console.warn('Telegram parent send failed:', e);
+          }
+        }
+      }
+
+      function buildStudentsInlineKeyboard(list) {
+        const items = list || state.students;
+        if (items.length === 0) return null;
+        const rows = [];
+        for (let i = 0; i < Math.min(items.length, 40); i += 2) {
+          const row = [{ text: items[i].name, callback_data: `pick:${items[i].id}` }];
+          if (items[i + 1]) {
+            row.push({ text: items[i + 1].name, callback_data: `pick:${items[i + 1].id}` });
+          }
+          rows.push(row);
+        }
+        return { inline_keyboard: rows };
+      }
+
+      async function subscribeParentToStudent(chatId, parentName, studentId) {
+        const student = state.students.find(s => s.id === studentId);
+        if (!student) return;
+        if (!state.telegram.parentSubs[studentId]) state.telegram.parentSubs[studentId] = [];
+        const exists = state.telegram.parentSubs[studentId].some(p => String(p.chatId) === String(chatId));
+        if (!exists) {
+          state.telegram.parentSubs[studentId].push({ chatId: String(chatId), parentName: parentName || 'ولي أمر' });
+          saveState();
+          renderTgSubsList();
+        }
+        await tgApi('sendMessage', {
+          chat_id: chatId,
+          text: `تم الاشتراك بنجاح ✅\nاسم الطالب: ${student.name}\nسيصلكم إشعار فوري مع الوقت وترتيب الحضور فور دخوله إلى المسجد.`
+        });
+      }
+
+      async function handleTelegramUpdate(upd) {
+        // Inline button press (parent chose their son from list)
+        if (upd.callback_query) {
+          const cq = upd.callback_query;
+          const data = cq.data || '';
+          const chatId = cq.message && cq.message.chat ? cq.message.chat.id : cq.from.id;
+          const parentName = [cq.from.first_name, cq.from.last_name].filter(Boolean).join(' ') || 'ولي أمر';
+          try {
+            await tgApi('answerCallbackQuery', { callback_query_id: cq.id });
+          } catch (e) {}
+          if (data.startsWith('pick:')) {
+            const sid = data.slice(5);
+            await subscribeParentToStudent(chatId, parentName, sid);
+          }
+          return;
+        }
+
+        const msg = upd.message;
+        if (!msg || !msg.text) return;
+        const chatId = msg.chat.id;
+        const chatType = msg.chat.type; // 'private', 'group', 'supergroup'
+        const text = msg.text.trim();
+        const parentName = msg.from ? ([msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || 'ولي أمر') : 'ولي أمر';
+
+        // Ignore normal chatter inside group chats except saving group id if empty
+        if (chatType === 'group' || chatType === 'supergroup') {
+          if (!state.telegram.groupChatId) {
+            state.telegram.groupChatId = String(chatId);
+            document.getElementById('tgGroupIdInput').value = state.telegram.groupChatId;
+            saveState();
+            showToast('تم حفظ معرّف مجموعة أولياء الأمور تلقائياً ✅', 'success');
+          }
+          return;
+        }
+
+        // Private chat: /start greeting + student list buttons
+        if (text.startsWith('/start')) {
+          const welcome = 'السلام عليكم ورحمة الله وبركاته\nيمكنك من هنا كتابة اسم ابنك وعندما يَحضُر إلى المسجد يصلكم إشعار أنه دخل إلى المسجد مع الوقت.';
+          const kb = buildStudentsInlineKeyboard(state.students);
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: kb ? `${welcome}\n\nاختر اسم ابنك من القائمة أو اكتبه الآن:` : `${welcome}\n\n(لم تتم إضافة أسماء الطلاب في النظام بعد، يمكنك كتابة اسمه أو المحاولة لاحقاً.)`,
+            reply_markup: kb || undefined
+          });
+          return;
+        }
+
+        // Private chat: parent typed student name
+        const q = text.toLowerCase();
+        const matches = state.students.filter(s => s.name.toLowerCase().includes(q) || q.includes(s.name.toLowerCase()));
+        if (matches.length === 1) {
+          await subscribeParentToStudent(chatId, parentName, matches[0].id);
+        } else if (matches.length > 1) {
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: 'وجدنا أكثر من طالب بهذا الاسم، يرجى اختيار ابنك:',
+            reply_markup: buildStudentsInlineKeyboard(matches)
+          });
+        } else {
+          const kb = buildStudentsInlineKeyboard(state.students);
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: kb ? `لم أجد طالباً مطابقاً للاسم "${text}". يرجى اختيار ابنك من القائمة:` : `لم أجد طالباً بهذا الاسم حالياً.`,
+            reply_markup: kb || undefined
+          });
+        }
+      }
+
+      async function pollTelegramUpdatesOnce() {
+        if (tgPollingBusy || !state.telegram.token || !state.telegram.polling) return;
+        tgPollingBusy = true;
+        try {
+          const offset = (state.telegram.lastUpdateId || 0) + 1;
+          const updates = await tgApi('getUpdates', { offset, timeout: 0, limit: 20 });
+          if (Array.isArray(updates) && updates.length > 0) {
+            for (const u of updates) {
+              if (u.update_id > (state.telegram.lastUpdateId || 0)) {
+                state.telegram.lastUpdateId = u.update_id;
+              }
+              await handleTelegramUpdate(u);
+            }
+            saveState();
+          }
+          updateTgBadge(true, 'متصل ويعمل ✅');
+        } catch (e) {
+          updateTgBadge(false, 'خطأ بالاتصال');
+        } finally {
+          tgPollingBusy = false;
+        }
+      }
+
+      function restartTelegramPolling() {
+        if (tgPollTimer) {
+          clearInterval(tgPollTimer);
+          tgPollTimer = null;
+        }
+        if (state.telegram.token && state.telegram.polling) {
+          pollTelegramUpdatesOnce();
+          tgPollTimer = setInterval(pollTelegramUpdatesOnce, 3500);
+        } else {
+          updateTgBadge(false, state.telegram.token ? 'متوقف مؤقتاً' : 'غير متصل');
+        }
+      }
+
+      function renderTgSubsList() {
+        const listEl = document.getElementById('tgSubsList');
+        const countEl = document.getElementById('tgSubCount');
+        if (!listEl || !countEl) return;
+
+        const rows = [];
+        for (const [sid, subs] of Object.entries(state.telegram.parentSubs || {})) {
+          const student = state.students.find(s => s.id === sid);
+          if (!student || !Array.isArray(subs)) continue;
+          for (const sub of subs) {
+            rows.push({ sid, studentName: student.name, parentName: sub.parentName, chatId: sub.chatId });
+          }
+        }
+        countEl.textContent = rows.length;
+        if (rows.length === 0) {
+          listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">لم يشترك أي ولي أمر بعد. أرسل رابط البوت للأهل ليضغطوا /start.</p>';
+          return;
+        }
+        listEl.innerHTML = rows.map(r => `
+          <div class="flex items-center justify-between gap-2 bg-sky-50/70 border border-sky-100 rounded-xl p-2.5">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-slate-900 truncate">ابن: ${escapeHtml(r.studentName)}</div>
+              <div class="text-[11px] text-slate-500 truncate">ولي الأمر: ${escapeHtml(r.parentName)}</div>
+            </div>
+            <button type="button" data-unsub-sid="${r.sid}" data-unsub-cid="${r.chatId}"
+              class="text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 px-2 py-1 rounded-lg shrink-0">
+              إزالة
+            </button>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('[data-unsub-sid]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sid = btn.getAttribute('data-unsub-sid');
+            const cid = btn.getAttribute('data-unsub-cid');
+            if (state.telegram.parentSubs[sid]) {
+              state.telegram.parentSubs[sid] = state.telegram.parentSubs[sid].filter(p => String(p.chatId) !== String(cid));
+              saveState();
+              renderTgSubsList();
+            }
+          });
+        });
+      }
+
+      // Telegram UI Events
+      document.getElementById('tgShowTokenBtn').addEventListener('click', () => {
+        const inp = document.getElementById('tgTokenInput');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+
+      document.getElementById('tgSaveBtn').addEventListener('click', async () => {
+        const token = document.getElementById('tgTokenInput').value.trim();
+        const groupChatId = document.getElementById('tgGroupIdInput').value.trim();
+        state.telegram.token = token;
+        state.telegram.groupChatId = groupChatId;
+        state.telegram.enabled = document.getElementById('tgEnabledToggle').checked;
+        state.telegram.polling = document.getElementById('tgPollingToggle').checked;
+        saveState();
+
+        if (!token) {
+          restartTelegramPolling();
+          showToast('أدخل توكن البوت من @BotFather أولاً.', 'warn');
+          return;
+        }
+        try {
+          const me = await tgApi('getMe', {});
+          updateTgBadge(true, `@${me.username} ✅`);
+          showToast(`تم الاتصال بالبوت @${me.username} بنجاح ✅`, 'success');
+          restartTelegramPolling();
+        } catch (err) {
+          updateTgBadge(false, 'توكن غير صالح');
+          showToast('تعذر الاتصال بالبوت. تأكد من صحة التوكن والإنترنت.', 'error');
+        }
+      });
+
+      document.getElementById('tgDetectGroupBtn').addEventListener('click', async () => {
+        const token = document.getElementById('tgTokenInput').value.trim();
+        if (!token) {
+          showToast('أدخل توكن البوت أولاً.', 'warn');
+          return;
+        }
+        state.telegram.token = token;
+        try {
+          const updates = await tgApi('getUpdates', { limit: 30 });
+          const groupUpd = [...updates].reverse().find(u =>
+            u.message && u.message.chat && (u.message.chat.type === 'group' || u.message.chat.type === 'supergroup')
+          );
+          if (groupUpd) {
+            const gid = String(groupUpd.message.chat.id);
+            const gTitle = groupUpd.message.chat.title || 'المجموعة';
+            state.telegram.groupChatId = gid;
+            document.getElementById('tgGroupIdInput').value = gid;
+            saveState();
+            showToast(`تم جلب معرّف "${gTitle}" بنجاح ✅`, 'success');
+          } else {
+            showToast('لم أجد رسالة في مجموعة بعد. أضف البوت للمجموعة وأرسل فيها كلمة "هلا" ثم أعد الضغط.', 'warn');
+          }
+        } catch (err) {
+          showToast('خطأ أثناء جلب المجموعة. تأكد من التوكن.', 'error');
+        }
+      });
+
+      document.getElementById('tgTestGroupBtn').addEventListener('click', async () => {
+        state.telegram.token = document.getElementById('tgTokenInput').value.trim();
+        state.telegram.groupChatId = document.getElementById('tgGroupIdInput').value.trim();
+        if (!state.telegram.token || !state.telegram.groupChatId) {
+          showToast('أدخل توكن البوت ومعرّف المجموعة أولاً.', 'warn');
+          return;
+        }
+        try {
+          await tgApi('sendMessage', {
+            chat_id: state.telegram.groupChatId,
+            text: buildAttendanceMessage('طالب تجريبي (اختبار الربط)', getTodayStr(), 1)
+          });
+          showToast('تم إرسال الرسالة التجريبية للمجموعة بنجاح ✅', 'success');
+        } catch (err) {
+          showToast('فشل الإرسال. تأكد أن البوت عضو (أو مشرف) في المجموعة.', 'error');
+        }
+      });
+
+      // Initial Sync
+      function syncInitialInputs() {
+        document.getElementById('courseNameInput').value = state.course.name;
+        document.getElementById('courseDaysInput').value = state.course.days;
+        document.getElementById('courseStartInput').value = state.course.startDate;
+        document.getElementById('logDateSelect').value = getTodayStr();
+        document.getElementById('zoomSlider').value = state.settings.zoom;
+        document.getElementById('zoomVal').textContent = state.settings.zoom.toFixed(1) + 'x';
+        document.getElementById('thresholdSlider').value = state.settings.threshold;
+        document.getElementById('thresholdVal').textContent = state.settings.threshold.toFixed(2);
+        document.getElementById('autoUnknownToggle').checked = state.settings.autoUnknown;
+        document.getElementById('hatToleranceToggle').checked = state.settings.hatTolerance;
+        document.getElementById('autoLearnToggle').checked = state.settings.autoLearn;
+        document.getElementById('autoLightToggle').checked = state.settings.autoLight;
+        document.getElementById('hdCamToggle').checked = state.settings.hdCam;
+        document.getElementById('tgTokenInput').value = state.telegram.token || '';
+        document.getElementById('tgGroupIdInput').value = state.telegram.groupChatId || '';
+        document.getElementById('tgEnabledToggle').checked = !!state.telegram.enabled;
+        document.getElementById('tgPollingToggle').checked = state.telegram.polling !== false;
+        renderTgSubsList();
+        restartTelegramPolling();
+        syncMuteIcon();
+        syncModeButtons();
+        applyCameraTransform();
+      }
+
+      syncInitialInputs();
+      renderAllStats();
+      renderStudentsList();
+      renderUnknownList();
+      renderAttendanceTable();
+      loadModels();
+    })();
+  </script>
+</body>
+</html>
